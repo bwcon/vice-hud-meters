@@ -23,7 +23,7 @@ template <typename T> static bool bind(T& f, const char* name) {
     return f != nullptr;
 }
 
-static const char* const kVersion = "1.0.2";
+static const char* const kVersion = "1.0.3";
 static fs::path g_dir;  // <mods>\HudMeters
 static State g_s;
 
@@ -98,6 +98,7 @@ static void readLimits() {  // the settings where the levels start; the scripts 
 
 // True while the player holds the focus on a person: then the game shows its menu for that person at the bottom right.
 // Which of the two functions answers depends on the person, so either one counts.
+static bool viseMenuOpen();
 static bool personMenu() {
     static const bool known = vhExists(kPlayerIndex) && vhExists(kFocusing) && vhExists(kTargetting);
     if (!known) return false;
@@ -107,6 +108,16 @@ static bool personMenu() {
     if (focus && !told[0]) told[0] = true, logf("the meters make room: focus");
     if (target && !told[1]) told[1] = true, logf("the meters make room: target");
     return focus || target;
+}
+
+// True while the player holds D-pad right, which opens the menu for the partner (Meet Up, Check In, Split Up). The game has
+// no known function that tells if this menu is open. A short press, or a combination that opens another mod, does not count.
+static Ms g_partnerSince;  // 0: not held
+static bool partnerMenu(Ms now) {
+    const bool open = g_partnerSince && now >= g_partnerSince + 120 && !g_s.open && !viseMenuOpen();
+    static bool told;
+    if (open && !told) told = true, logf("the meters make room: partner");
+    return open;
 }
 
 // ---- Save backup ---------------------------------------------------------------------------------
@@ -315,6 +326,8 @@ static void readPad() {
     if (!vhPad || !vhPad(&p)) return;
     const unsigned cur = p.buttons, down = cur & ~prev, up = prev & ~cur, combo = g_s.set.pad;
     prev = cur;
+    if (!(cur & 0x0008)) g_partnerSince = 0;
+    else if ((down & 0x0008) && !(cur & 0x0300)) g_partnerSince = GetTickCount64();  // without LB or RB
     if (combo && (cur & combo) == combo && (down & combo)) return keyDown(K_TOGGLE);
     for (const auto& m : map) {
         if (down & m.bit) keyDown(m.key);
@@ -389,7 +402,8 @@ static void scriptMain() {
             next = now + 1000;
         }
         if (const Ms now = GetTickCount64(); now >= nextRoom) {  // ten times per second
-            makeRoom(g_s.room, g_s.ok && g_s.set.position == BOTTOM_RIGHT && personMenu(), now);
+            const bool here = g_s.ok && g_s.set.position == BOTTOM_RIGHT;
+            makeRoom(g_s.room, here && partnerMenu(now) ? kPartnerRoom : here && personMenu() ? kPersonRoom : 0, now);
             nextRoom = now + 100;
         }
         if (visePage(GetTickCount64())) saveSettings(g_dir / L"HudMeters.ini", g_s.set);

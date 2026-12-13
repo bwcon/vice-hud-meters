@@ -8,9 +8,9 @@ Copy-Item (Join-Path $PSScriptRoot 'build\HudMeters.asi') $stage
 foreach ($f in 'CHANGELOG.md', 'LICENSE', 'THIRD_PARTY.md') { Copy-Item (Join-Path $PSScriptRoot $f) (Join-Path $stage 'HudMeters') }
 Copy-Item (Join-Path $PSScriptRoot 'docs\media\*.jpg') (Join-Path $stage 'HudMeters\docs\media')
 Copy-Item (Join-Path $PSScriptRoot 'docs\media\how-to-read.png'), (Join-Path $PSScriptRoot 'docs\media\levels.png') (Join-Path $stage 'HudMeters\docs\media')
-Remove-Item (Join-Path $stage 'HudMeters\docs\media\cover.jpg')
-# The same README without the animation: it would make the zip ten times larger.
-$readme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'README.md')) -replace '(?m)^!\[[^\]]*\]\(docs/media/demo\.gif\)\r?\n\r?\n', ''
+Remove-Item (Join-Path $stage 'HudMeters\docs\media\cover.jpg'), (Join-Path $stage 'HudMeters\docs\media\make-room.jpg')
+# The same README without the animations: they would make the zip ten times larger.
+$readme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'README.md')) -replace '(?m)^!\[[^\]]*\]\(docs/media/(?:demo|slide)\.gif\)\r?\n\r?\n', ''
 [IO.File]::WriteAllText((Join-Path $stage 'HudMeters\README.md'), $readme)
 New-Item -ItemType Directory (Join-Path $stage 'HudMeters\tools') | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'tools\get_icons.py') (Join-Path $stage 'HudMeters\tools')  # never build\icons: they are pictures of the game

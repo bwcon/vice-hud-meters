@@ -265,25 +265,24 @@ static float opacity(const Meter& m, int mode, Ms now, bool preview) {
     return std::min({1.0f, static_cast<float>(now - m.appeared + 16) / kFadeIn, static_cast<float>(m.until - now) / kFadeOut});
 }
 
-// Room for the menu that the game opens at the bottom right, for example for Lucia: the meters slide up at once, and slide
-// down a moment after it closed.
+// Room for a menu that the game opens at the bottom right: the meters slide up at once, and slide down a moment after it
+// closed. The heights are in lines of a 1080 screen: the menu for the partner has two faces and up to four lines of text.
 constexpr Ms kSlide = 220, kSlideWait = 350;
+constexpr float kPersonRoom = 120, kPartnerRoom = 210;
 struct Room {
-    bool up = false;
-    float from = 0;          // where the slide began: 0 low, 1 high
+    float to = 0, from = 0;  // where the slide ends and where it began; 0 is low
     Ms at = 0, needed = 0;   // the start of the slide, and the last time that the game menu was there
 };
 static float lift(const Room& r, Ms now) {
-    const float to = r.up ? 1.0f : 0.0f;
-    if (now >= r.at + kSlide) return to;
+    if (now >= r.at + kSlide) return r.to;
     const float left = 1 - static_cast<float>(now - r.at) / kSlide;
-    return to + (r.from - to) * left * left * left;
+    return r.to + (r.from - r.to) * left * left * left;
 }
-static void makeRoom(Room& r, bool needed, Ms now) {
-    if (needed) r.needed = now;
-    if (needed == r.up || (!needed && now < r.needed + kSlideWait)) return;
+static void makeRoom(Room& r, float height, Ms now) {
+    if (height > 0) r.needed = now;
+    if (height == r.to || (height <= 0 && now < r.needed + kSlideWait)) return;
     r.from = lift(r, now);
-    r.up = needed;
+    r.to = height;
     r.at = now;
 }
 
@@ -490,10 +489,10 @@ static void drawMeter(const State& st, int which, float x, float y, float k, Ms 
 
 struct Place { float x, y; };
 // The place of a block of meters. Top: below the FPS text. Bottom left: above the map of the game.
-// Bottom right: above the phone messages, and with UP = 1 also above the menu of the game for a person.
+// Bottom right: above the phone messages, and UP lines higher, above the menu of the game for a person.
 static Place blockAt(int corner, float w, float h, float up) {
     const float side = 29, x = corner == TOP_LEFT || corner == BOTTOM_LEFT ? side : corner == TOP_CENTER ? (wide() - w) / 2 : wide() - side - w;
-    return {x, corner == BOTTOM_LEFT ? 800 - h : corner == BOTTOM_RIGHT ? 955 - 120 * up - h : corner == TOP_CENTER ? 40.0f : 112.0f};
+    return {x, corner == BOTTOM_LEFT ? 800 - h : corner == BOTTOM_RIGHT ? 955 - up - h : corner == TOP_CENTER ? 40.0f : 112.0f};
 }
 static void drawMeters(const State& s, Ms now) {
     if (!s.ok) return;

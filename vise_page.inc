@@ -49,6 +49,7 @@ static const VmExt* findViseMenu() {
     const VmExt* e = get ? get() : nullptr;
     return e && e->size >= sizeof(VmExt) && e->major == 1 ? e : nullptr;  // an older menu has no number rows: no page
 }
+static bool viseMenuOpen() { return g_vm && g_vm->isOpen && g_vm->isOpen(); }
 static int vmScore(int row) { return (row - V_JASON) / 3; }  // for V_JASON to V_REL_LOCK: JASON, LUCIA or REL
 static int* vmSetting(int row) {
     Settings& s = g_s.set;

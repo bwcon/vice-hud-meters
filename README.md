@@ -45,6 +45,10 @@ The meter appears when a score changes, flashes green or red, and goes away afte
 |---|---|
 | ![The relationship goes up by 1](docs/media/score-up.jpg) | ![The meter stays on the screen](docs/media/always-on.jpg) |
 
+At the bottom right, the meters slide up when a game menu needs the room, and then they go back down.
+
+![The meters slide up for the Meet Up and Check In menu](docs/media/slide.gif)
+
 ### The levels
 
 ![All levels of the criminal profile and the relationship](docs/media/levels.png)
@@ -150,12 +154,12 @@ The file is `mods\HudMeters\HudMeters.ini`. The mod makes it at the first start.
 <details>
 <summary>Known limits</summary>
 
-- At the bottom right, the meters slide up while the game shows its menu for a person (Greet, Talk, Hold hands). The button hints for a thing that you carry, such as a drink, can still be behind a meter. Choose another position if this is a problem.
+- At the bottom right, the meters slide up while the game shows its menu for a person (Greet, Talk, Hold hands), and while you hold D-pad right for the menu of your partner (Meet Up, Check In, Split Up). With a keyboard, they do not move for the menu of your partner. The button hints for a thing that you carry, such as a drink, can still be behind a meter. Choose another position if this is a problem.
 - A change shows up to one second late, because the mod reads once per second.
 - At 100, a good choice cannot raise the relationship, so a dynamic meter does not appear.
 - The size `small` has a notch for each fifth point only, if the window has fewer than about 1330 lines.
 - Some trainers, for example Kerosene and VISE Menu, can also change or lock these scores. Use the lock of one mod only.
-- The install with VISE, the page in VISE Menu and the slide at the bottom right passed their tests outside the game. They need more tests in the game.
+- The install with VISE, without ViceHook, passed its tests outside the game. It needs more tests in the game.
 
 </details>
 

@@ -40,7 +40,7 @@ Game build 1.0.2.1. The names of the functions come from [vi-natives](https://gi
 | has a target | `0xF06CA07CB9FA3991` | (player) true while the player has a target |
 
 - The plugin asks ten times per second, and only with the position at the bottom right. If one of the two is true, the meters slide up. `HudMeters.log` tells which one answered first.
-- This was not tested in the running game yet.
+- These two work in the game (tested on 2026-12-13). They do not answer for the menu of the partner, which D-pad right opens. For that menu, the plugin looks at the button on the controller.
 
 ## Reading safely
 

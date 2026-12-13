@@ -176,14 +176,16 @@ static void testPure() {
     // The slide: up at once, no way back for a short gap, and then down.
     Room room;
     assert(lift(room, 0) == 0);
-    makeRoom(room, true, 10000);
-    assert(room.up && lift(room, 10000) == 0 && lift(room, 10000 + kSlide / 2) > 0.5f && lift(room, 10000 + kSlide) == 1);
-    makeRoom(room, true, 11000), makeRoom(room, false, 11100);
-    assert(room.up);
-    makeRoom(room, false, 11000 + kSlideWait);
-    assert(!room.up && lift(room, 11000 + kSlideWait) == 1 && lift(room, 11000 + kSlideWait + kSlide) == 0);
-    makeRoom(room, true, 11000 + kSlideWait + 60);  // in the middle of the way down: no jump
-    assert(std::fabs(lift(room, 11000 + kSlideWait + 60) - room.from) < 0.001f && room.from > 0 && room.from < 1);
+    makeRoom(room, 120, 10000);
+    assert(room.to == 120 && lift(room, 10000) == 0 && lift(room, 10000 + kSlide / 2) > 60 && lift(room, 10000 + kSlide) == 120);
+    makeRoom(room, 120, 11000), makeRoom(room, 0, 11100);
+    assert(room.to == 120);
+    makeRoom(room, 0, 11000 + kSlideWait);
+    assert(room.to == 0 && lift(room, 11000 + kSlideWait) == 120 && lift(room, 11000 + kSlideWait + kSlide) == 0);
+    makeRoom(room, 120, 11000 + kSlideWait + 60);  // in the middle of the way down: no jump
+    assert(std::fabs(lift(room, 11000 + kSlideWait + 60) - room.from) < 0.001f && room.from > 0 && room.from < 120);
+    makeRoom(room, 210, 12000);  // from one menu to the other
+    assert(lift(room, 12000) == 120 && lift(room, 12000 + kSlide) == 210);
 
     // Settings.
     assert(pick(" Dynamic ; text", kModes, MODES, OFF) == DYNAMIC && pick("what", kModes, MODES, ON) == ON && pick("top center", kCorners, CORNERS, 0) == TOP_CENTER);
@@ -258,10 +260,10 @@ static void testLayout() {
                     for (Meter& m : s.meter) m.delta = i % 2 ? -10.5f : 10.5f, m.until = 99999;
                     drawMeters(s, kAfter);
                     checkLayout();
-                    s.room.up = true;
+                    s.room.to = kPartnerRoom;
                     drawMeters(s, kAfter);
                     checkLayout();
-                    s.room.up = false;
+                    s.room.to = 0;
                     if (g_w / g_h < 1.5f) continue;
                     s.open = true;  // the menu and the meters side by side
                     for (s.row = 0; s.row < ROWS; s.row += 2) {

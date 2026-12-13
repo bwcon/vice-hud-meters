@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3 (2026-12-13)
+
+- The meters at the bottom right also slide up for the menu of your partner, while you hold D-pad right.
+
 ## 1.0.2 (2026-12-13)
 
 First public version.

@@ -17,6 +17,7 @@ static KeyHandler g_keys;
 static uint64_t g_id, g_args[8], g_ret[16];
 static int g_n, g_frame, g_relWrites, g_stateWrites, g_profileWrites, g_texts;
 static bool g_loading = true, g_locked, g_focus;
+static WORD g_pad;  // the buttons of the controller
 static float g_lowest;  // the lower edge of the lowest thing on the screen
 static uint32_t g_thread = 7;
 static float g_profile[2] = {-47.1f, -50.6f};
@@ -72,7 +73,12 @@ static void step(int n) {
             break;
         case 29: expect(g_lowest > 0.87f && g_lowest < 0.89f, "the meters are low"); g_focus = true; break;
         case 30: expect(g_lowest > 0.76f && g_lowest < 0.78f, "they make room for the menu of a person"); g_focus = false; break;
-        case 31: expect(g_lowest > 0.87f && g_lowest < 0.89f, "and they go down again"); puts("fake game: passed"); fflush(stdout); ExitProcess(0);
+        case 31: expect(g_lowest > 0.87f && g_lowest < 0.89f, "and they go down again"); g_rel = 96, g_pad = 0x0008; break;  // a change keeps the meter on the screen
+        case 32: expect(g_lowest > 0.68f && g_lowest < 0.70f, "D-pad right: more room for the menu of the partner"); g_pad = 0x0208; break;
+        case 33: expect(g_lowest > 0.68f && g_lowest < 0.70f, "RB in that menu changes nothing"); g_pad = 0; break;
+        case 34: expect(g_lowest > 0.87f && g_lowest < 0.89f, "down again"); g_rel = 95, g_pad = 0x0200; break;
+        case 35: g_pad = 0x0208; break;
+        case 36: expect(g_lowest > 0.87f && g_lowest < 0.89f, "RB and then D-pad right is for another mod"); puts("fake game: passed"); fflush(stdout); ExitProcess(0);
     }
 }
 
@@ -123,6 +129,7 @@ API uint64_t* nativeCall() {
 API void keyboardHandlerRegister(KeyHandler h) { g_keys = h; }
 API void keyboardHandlerUnregister(KeyHandler) {}
 API void showNotification(const char* s) { puts(s); }
+API BOOL getPadState(WORD* p) { return p[0] = g_pad, TRUE; }
 API void blockGameInput(uint32_t) {}
 API void drawRect(float, float y, float, float h, uint32_t) { g_lowest = max(g_lowest, y + h); }
 API void drawText(const char*, float, float, float, uint32_t, int) { g_texts++; }
