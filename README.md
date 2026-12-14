@@ -10,6 +10,8 @@
 
 **[⬇ Download](https://github.com/bwcon/vice-hud-meters/releases/latest)** · **[▶ Watch the trailer (37 seconds)](https://bwcon.github.io/vice-hud-meters/)** · press **F12** (or **RB + left stick click**) in the game
 
+🌴 **[Check out my other mods here](https://bwcon.github.io/)**
+
 ![A hug, and the relationship meter goes up by 1](docs/media/demo.gif)
 
 ## Install in 1 minute
