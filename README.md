@@ -78,6 +78,9 @@ If you have VISE Menu 0.5.0 or later, the same controls are also there: **F4**, 
 > [!IMPORTANT]
 > A changed score is part of your game. **Your next save keeps it, also an autosave.** Before the first change, the mod copies your saves to `mods\HudMeters\backups`. If you only want the meters, do not use the menu: then the mod only reads.
 
+> [!IMPORTANT]
+> **Save by hand each time that you start the game, before you change a score or use a lock.** That save shows the mod which saves folder your game uses. Without it, the mod changes nothing and tells you so. An autosave also counts. Saves of other runners on your PC stay out of the backup.
+
 ## Questions
 
 **Does it work with my version?** The mod is for game build 1.0.2.1, in a game runner (the program that runs Vice City on your PC) that loads ViceHook. If it does not work with yours, please tell me in the [issues](https://github.com/bwcon/vice-hud-meters/issues).
@@ -86,7 +89,11 @@ If you have VISE Menu 0.5.0 or later, the same controls are also there: **F4**, 
 
 **The relationship does not change.** The story can lock it, or keep it above or below a limit for some time. The mod shows this and leaves it as it is.
 
-**The copy of my saves failed.** The mod did not find your saves folder, so it changed nothing. Write the path after `saves=` in `HudMeters.ini`.
+**The mod says "Save the game by hand".** Save in a new slot and try again. If the message comes back, the mod cannot find your saves folder. The folder ends with `data\7952987A\saves`. Write its path in `mods\HudMeters\HudMeters.ini`, for example `saves=D:\My runner\data\7952987A\saves`. Then try again. The folder must have a save from this game session here too.
+
+**The mod says "More than one saves folder is in use".** Write the path of your folder after `saves=`, as in the answer above.
+
+**How do I put a backup back?** Close the game and make a copy of your saves folder. Then delete what is in your saves folder. Open `mods\HudMeters\backups`, then the date that you want, then `saves`, and copy everything from there into your saves folder. From version 1.0.4, the file `from.txt` next to it has the path of your saves folder.
 
 **Something is wrong.** Please open an [issue](https://github.com/bwcon/vice-hud-meters/issues) and add the file `mods\HudMeters\HudMeters.log`.
 
@@ -118,7 +125,7 @@ Some things are different in VISE:
 <details>
 <summary>All settings</summary>
 
-The file is `mods\HudMeters\HudMeters.ini`. The mod makes it at the first start. The menu writes all settings except `seconds`, `key`, `pad`, `backup` and `saves`. For these five, change the file and start the game again.
+The file is `mods\HudMeters\HudMeters.ini`. The mod makes it at the first start. The menu writes all settings except `seconds`, `key`, `pad`, `backup` and `saves`. For these five, change the file. Then start the game again, but not for `saves`: the mod reads it when it needs it.
 
 | Setting | Values | Default |
 |---|---|---|
@@ -132,7 +139,7 @@ The file is `mods\HudMeters\HudMeters.ini`. The mod makes it at the first start.
 | `key` | F1 to F24, a letter, a number, `home`, `end`, a key code such as `0x7B`, or `none` | `F12` |
 | `pad` | two or more of A B X Y LB RB LS RS VIEW MENU UP DOWN LEFT RIGHT with +, or `none` | `RB+LS` |
 | `backup` | `1`, `0` | `1` |
-| `saves` | the folder with your saves, only if the mod cannot find it | empty |
+| `saves` | your saves folder, only if the mod cannot find it | empty |
 
 </details>
 

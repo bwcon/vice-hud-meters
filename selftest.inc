@@ -138,6 +138,35 @@ constexpr Ms kAfter = 12000;  // the marker stands still, the change is still sh
 // The four levels, then both ends of the scale.
 static float endScore(const Scale& s, int i) { return i < LEVELS ? s.jump[i] : i == LEVELS ? s.lo : s.hi; }
 
+// The search for the saves folder, in the test folder T.
+static void testSaves(const fs::path& t) {
+    fs::remove_all(t);
+    const fs::path roaming = t / "roaming", local = t / "local", tail = fs::path("data") / "7952987A" / "saves";
+    const auto now = fs::file_time_type::clock::now(), start = now - std::chrono::minutes(5);
+    auto save = [&](const fs::path& folder, bool old, const char* slot = "SARC0001") {
+        const fs::path f = folder / tail / "1" / slot / "0";
+        fs::create_directories(f.parent_path());
+        fclose(_wfopen(f.c_str(), L"wb"));
+        fs::last_write_time(f, old ? now - std::chrono::hours(1) : now);
+    };
+    auto find = [&](const fs::path& program, const std::vector<std::wstring>& variables = {}) {
+        return writtenSince(savesPlaces(program, variables, {roaming, local}), start);
+    };
+    auto only = [&](const std::vector<fs::path>& found, const fs::path& folder) { return found.size() == 1 && fs::equivalent(found[0], folder / tail); };
+    const fs::path vodka = roaming / "app.skuza.vodka", larp = local / "CNF-Larp-Community", other = local / "NewRunner", program = t / "bin" / "x.exe";
+    save(vodka, true), save(larp, true), save(other, true);
+    save(larp, false, "settings");
+    assert(find(program).empty());  // only old saves; a new settings file is no save
+    for (const fs::path& runner : {vodka, larp, other}) save(runner, false), assert(only(find(program), runner)), save(runner, true);
+    save(t / "far", false);  // a data folder that only a variable names
+    assert(find(program).empty() && only(find(program, {(t / "far").wstring(), L"text"}), t / "far"));
+    assert(only(find(program, {(t / "far" / "data").wstring()}), t / "far"));
+    save(t, false);  // beside the program, or one folder higher
+    assert(only(find(program), t) && only(find(t / "x.exe"), t));
+    save(larp, false);
+    assert(find(program).size() == 2);
+    fs::remove_all(t);
+}
 static void testPure() {
     // Levels, at the limits that were seen in the game: level 4 at -41.5, level 5 at -38.5.
     const struct { float v; int level; } profile[] = {{-100, 0}, {-71, 0}, {-70.9f, 1}, {-41.5f, 1}, {-41, 1}, {-38.5f, 2}, {-11, 2}, {-10.9f, 3}, {10, 3}};
@@ -207,6 +236,8 @@ static void testPure() {
     assert(r.profile == ON && r.relationship == OFF && r.characters == 1 && r.position == TOP_CENTER && r.size == 3 && r.flash == 0 && !r.lock[JASON] && r.lock[LUCIA] && !r.lock[REL] && r.seconds == 30 && !r.backup && r.key == VK_F12);
     DeleteFileW(ini.c_str());
 
+    testSaves(fs::path(dir) / L"HudMeters-selftest");
+
     // The menu.
     assert(repeatDelay(0) > repeatDelay(5000));
     State st = sample(-47.1f, -50.6f, 100);
@@ -267,7 +298,7 @@ static void testLayout() {
                     if (g_w / g_h < 1.5f) continue;
                     s.open = true;  // the menu and the meters side by side
                     for (s.row = 0; s.row < ROWS; s.row += 2) {
-                        s.status = i == 1 ? "The copy of your saves failed, so nothing changed. See \"saves\" in the README." : i == 2 ? frozenText(REL) : "";
+                        s.status = i == 1 ? "Nothing changed. More than one saves folder is in use. Write yours after \"saves=\" in HudMeters.ini." : i == 2 ? frozenText(REL) : "";
                         drawMeters(s, kAfter), drawMenu(s);
                         checkLayout();
                     }

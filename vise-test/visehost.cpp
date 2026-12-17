@@ -72,8 +72,9 @@ int wmain(int argc, wchar_t** argv) {
     const fs::path root = fs::absolute(argv[1]), saves = root / "CNF-Larp-Community/data/7952987A/saves";
     fs::remove_all(root);
     fs::create_directories(root / "plugins"), fs::create_directories(saves);
-    std::ofstream(saves / "slot") << "a save";
+    std::ofstream(saves / "SARC0001") << "a save";
     _wputenv_s(L"LOCALAPPDATA", root.c_str());
+    _wputenv_s(L"APPDATA", (root / "roaming").c_str());  // never the real saves
     fs::copy_file(VICEHOOK_DLL, root / "ViceHook.dll");
     fs::copy_file(argv[2], root / "plugins/HudMeters.asi");
 

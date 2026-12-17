@@ -18,6 +18,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "saves_folder.h"
 
 namespace fs = std::filesystem;
 using Ms = unsigned long long;
@@ -163,7 +164,7 @@ static const char kIniText[] =
     "pad=RB+LS\r\n"
     "; 1: back up the saves before the first change of a score. 0: no backup\r\n"
     "backup=1\r\n"
-    "; the folder with your saves, only if the mod cannot find it\r\n"
+    "; your saves folder (its name is saves), only if the mod cannot find it\r\n"
     "saves=\r\n";
 
 static std::string iniGet(const fs::path& ini, const wchar_t* name) {

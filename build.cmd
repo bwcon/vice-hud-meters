@@ -8,7 +8,7 @@ build\selftest.exe mockups icons-default || exit /b 1
 rem The same pictures with the icons of the game, if tools\get_icons.py made them. They stay in build and out of git.
 if exist build\icons\profile-0.png (build\selftest.exe build\preview build\icons || exit /b 1)
 cl /nologo /O2 /EHsc /std:c++17 /W4 /WX /MT /LD HudMeters.cpp /Fo:build\ /Fe:build\HudMeters.asi user32.lib || exit /b 1
-rem The real plugin against a fake ViceHook, for 55 seconds: backup, writes, limits, undo, loads.
+rem The real plugin against a fake ViceHook, for 80 seconds: saves folder, backup, writes, limits, undo, loads.
 if exist build\fake rmdir /s /q build\fake
 mkdir build\fake
 cl /nologo /EHsc /std:c++17 /W4 /WX /MT /LD /D_USRDLL fakehost.cpp /Fo:build\ /Fe:build\fake\ViceHook.dll || exit /b 1

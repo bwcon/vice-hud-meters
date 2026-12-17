@@ -23,7 +23,7 @@ template <typename T> static bool bind(T& f, const char* name) {
     return f != nullptr;
 }
 
-static const char* const kVersion = "1.0.3";
+static const char* const kVersion = "1.0.4";
 static fs::path g_dir;  // <mods>\HudMeters
 static State g_s;
 
@@ -122,33 +122,55 @@ static bool partnerMenu(Ms now) {
 
 // ---- Save backup ---------------------------------------------------------------------------------
 
-// The folder with the saves: the one in the settings, or the usual one of the program that runs the game. The name of the
-// program counts, not the name of its folder. Empty: not found.
-static fs::path savesFolder() {
-    wchar_t w[MAX_PATH] = L"";
-    GetPrivateProfileStringW(L"HudMeters", L"saves", L"", w, MAX_PATH, (g_dir / L"HudMeters.ini").c_str());
-    std::error_code e;
-    if (*w) return fs::is_directory(w, e) ? fs::path(w) : fs::path();
-    GetModuleFileNameW(nullptr, w, MAX_PATH);
-    const fs::path program = w, saves = fs::path(L"data") / L"7952987A" / L"saves";
-    const wchar_t *roaming = _wgetenv(L"APPDATA"), *local = _wgetenv(L"LOCALAPPDATA");
+// The saves folder of this game (saves_folder.h), or empty while it is not certain. Then g_savesWhy tells the player what to do.
+// After the first find it stays the same: a running game does not change its folder.
+static fs::path g_saves;
+static std::string g_savesWhy;
+static const fs::path& savesFolder() {
+    if (!g_saves.empty()) return g_saves;
+    wchar_t w[1024] = L"";
+    GetPrivateProfileStringW(L"HudMeters", L"saves", L"", w, 1024, (g_dir / L"HudMeters.ini").c_str());
     std::vector<fs::path> places;
-    if (!_wcsnicmp(program.filename().c_str(), L"vodka", 5)) {
-        if (roaming) places.push_back(fs::path(roaming) / L"app.skuza.vodka" / saves);
+    if (*w) {
+        fs::path own = w;
+        if (!own.has_filename()) own = own.parent_path();
+        std::error_code e;
+        if (_wcsicmp(own.filename().c_str(), L"saves") || !fs::is_directory(own, e)) {
+            g_savesWhy = "The path after \"saves=\" in HudMeters.ini is not a saves folder.";
+            return g_saves;
+        }
+        places = {own};
     } else {
-        places.push_back(program.parent_path().parent_path() / saves);  // LarpCity: the program is in the folder bin
-        places.push_back(program.parent_path() / saves);
-        if (local) places.push_back(fs::path(local) / L"CNF-Larp-Community" / saves);
+        std::vector<std::wstring> variables;
+        if (wchar_t* all = GetEnvironmentStringsW()) {
+            for (const wchar_t* v = all; *v; v += wcslen(v) + 1)
+                if (const wchar_t* value = wcschr(v + 1, L'=')) variables.push_back(value + 1);
+            FreeEnvironmentStringsW(all);
+        }
+        std::vector<fs::path> roots;
+        for (const wchar_t* name : {L"APPDATA", L"LOCALAPPDATA"})
+            if (const wchar_t* v = _wgetenv(name); v && *v) roots.push_back(v);
+        GetModuleFileNameW(nullptr, w, 1024);
+        places = savesPlaces(w, variables, roots);
     }
-    for (const fs::path& p : places)
-        if (fs::is_directory(p, e)) return p;
-    return {};
+    FILETIME t[4] = {};
+    GetProcessTimes(GetCurrentProcess(), &t[0], &t[1], &t[2], &t[3]);
+    const fs::file_time_type start(fs::file_time_type::duration(static_cast<int64_t>(t[0].dwHighDateTime) << 32 | t[0].dwLowDateTime));
+    const auto found = writtenSince(places, start);
+    if (found.size() == 1) {
+        g_saves = found[0];
+        logf("saves folder: %s", g_saves.u8string().c_str());
+    } else {
+        g_savesWhy = found.empty() ? "Save the game by hand first. That save shows the mod which saves to copy."
+                                   : "More than one saves folder is in use. Write yours after \"saves=\" in HudMeters.ini.";
+    }
+    return g_saves;
 }
-// Copies the saves folder to backups\<time>\saves, and compares the sizes.
+// Copies the saves folder to backups\<time>\saves, and compares the sizes. The file from.txt has the path of the folder.
 // ponytail: keeps every backup (about 8 MB each, at most one for each load); the player deletes old ones by hand.
 static bool backupSaves(std::string& name) {
     const fs::path from = savesFolder();
-    if (from.empty()) return logf("the saves folder was not found: put its path after saves= in HudMeters.ini"), false;
+    if (from.empty()) return false;
     SYSTEMTIME t;
     GetLocalTime(&t);
     char stamp[32];
@@ -157,6 +179,7 @@ static bool backupSaves(std::string& name) {
     try {
         const fs::path to = g_dir / L"backups" / stamp / L"saves";
         fs::create_directories(to.parent_path());
+        if (FILE* f = _wfopen((to.parent_path() / L"from.txt").c_str(), L"wb")) fprintf(f, "%s\n", from.u8string().c_str()), fclose(f);
         fs::copy(from, to, fs::copy_options::recursive);
         size_t files = 0;
         for (const auto& e : fs::recursive_directory_iterator(from))
@@ -214,10 +237,15 @@ static void poll() {
 }
 
 static bool g_canWrite[2];  // profile, relationship: this game has the functions
-// Before the first write after a load. False: the copy failed, and nothing can be written.
-static bool backupOnce(std::string& name) {
+// Before the first write after a load. False: there is no copy, so nothing can be written, and WHY tells the player the reason.
+// If g_saves is empty then, the saves folder is not certain yet, and a later try can work.
+static bool backupOnce(std::string& name, std::string& why) {
     if (!g_s.set.backup || g_backedUp) return true;
-    if (!backupSaves(name)) return logf("backup failed: no change"), false;
+    if (!backupSaves(name)) {
+        why = g_saves.empty() ? g_savesWhy : "The copy of your saves failed. See \"saves\" in the README.";
+        logf("no backup, so no change: %s", why.c_str());
+        return false;
+    }
     g_backedUp = true;
     logf("saves copied to backups\\%s", name.c_str());
     return true;
@@ -241,13 +269,19 @@ static float writeScore(int i, float v) {
 // Once per second: a locked score goes back to its value, before the meters see the change. The story comes first: a
 // relationship that the story locked stays, and where the story has a limit, the lock holds the score at that limit.
 static void holdLocks(Scores& s) {
-    std::string name;
+    static Ms retry;  // a lock that waits for the saves folder looks again every 5 seconds
+    static std::string told;
+    std::string name, why;
     for (int i = 0; i < SCORES; i++) {
+        if (g_saves.empty() && GetTickCount64() < retry) return;
         if (!g_s.set.lock[i] || g_s.edit.on[i] || !g_canWrite[i == REL]) continue;
         if (frozen(s, i) || std::fabs(s.v[i] - g_s.hold[i]) < 0.05f) continue;
-        if (!backupOnce(name)) {
-            g_s.set.lock[i] = 0;  // only until the next start
-            g_s.status = "The copy of your saves failed, so the lock is off. See \"saves\" in the README.";
+        if (!backupOnce(name, why)) {
+            const bool wait = g_saves.empty();
+            if (wait) retry = GetTickCount64() + 5000;
+            else g_s.set.lock[i] = 0;  // only until the next start
+            g_s.status = (wait ? "The lock waits. " : "The lock is off. ") + why;
+            if (told != g_s.status) told = g_s.status, vhNotify(("HUD Meters: " + told).c_str());
             continue;
         }
         const float got = writeScore(i, g_s.hold[i]);
@@ -263,9 +297,10 @@ static void applyEdit() {
         g_s.status = "The game is loading. Nothing changed.";
         return;
     }
-    std::string backup;
-    if (!backupOnce(backup)) {
-        g_s.status = "The copy of your saves failed, so nothing changed. See \"saves\" in the README.";
+    std::string backup, why;
+    if (!backupOnce(backup, why)) {
+        g_s.status = "Nothing changed. " + why;
+        vhNotify(("HUD Meters: " + g_s.status).c_str());  // the page in VISE Menu does not show the status
         return;
     }
     std::string limit;

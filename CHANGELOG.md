@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.4
+
+- The save backup works with any game runner. The mod takes the saves folder that got a save since you started the game. The name of the runner does not matter.
+- The mod never copies old saves of another runner. If it is not certain which folder is yours, it changes no score and tells you what to do.
+- New: save by hand (or wait for an autosave) after each start of the game, before the first change of a score. A lock waits for that save too.
+- The setting `saves` stays. That folder must also have a save from this game session.
+- Each backup has a file `from.txt` with the path of the folder that it came from. Old backups stay as they are, and you can still put them back.
+
 ## 1.0.3 (2026-12-13)
 
 - The meters at the bottom right also slide up for the menu of your partner, while you hold D-pad right.

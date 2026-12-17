@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 
 #ifdef _USRDLL
@@ -30,6 +31,33 @@ static bool hasBackup() {
     if (h != INVALID_HANDLE_VALUE) FindClose(h);
     return h != INVALID_HANDLE_VALUE;
 }
+// Saves of runners, all below build\\fake. An old save is from before this session.
+namespace fs = std::filesystem;
+static fs::path saves(const char* runner) { return fs::path(g_backups).parent_path().parent_path() / "LOCALAPPDATA" / runner / "data\\7952987A\\saves"; }
+static void save(const char* runner, bool old = false) {
+    const fs::path f = saves(runner) / "1" / "SARC0001" / "0";
+    fs::create_directories(f.parent_path());
+    FILE* o = _wfopen(f.c_str(), L"wb");
+    assert(o);
+    fputs(runner, o), fclose(o);
+    if (old) fs::last_write_time(f, fs::file_time_type::clock::now() - std::chrono::hours(1));
+}
+static std::string saved() {  // the runner whose saves are in the only backup
+    std::string all;
+    for (const auto& b : fs::directory_iterator(g_backups)) {
+        char text[64] = "", from[512] = "";
+        FILE* f = _wfopen((b.path() / "saves\\1\\SARC0001\\0").c_str(), L"rb");
+        if (f) fgets(text, sizeof(text), f), fclose(f);
+        f = _wfopen((b.path() / "from.txt").c_str(), L"rb");
+        if (f) fgets(from, sizeof(from), f), fclose(f);
+        all += strstr(from, text) ? text : "wrong from.txt";
+    }
+    return all;
+}
+static void setting(const wchar_t* value) { WritePrivateProfileStringW(L"HudMeters", L"saves", value, (fs::path(g_backups).parent_path() / "HudMeters.ini").c_str()); }
+static std::string g_said;  // the last message on the screen
+static bool said(const char* what) { return g_said.find(what) != std::string::npos; }
+static bool untouched() { return !g_profileWrites && !g_relWrites && !hasBackup(); }
 static std::string g_taps;  // one key in each frame
 static void tap(int key) { g_taps += static_cast<char>(key); }
 static void press() {
@@ -43,9 +71,20 @@ static void expect(bool ok, const char* what) {
     fflush(stdout);
     if (!ok) ExitProcess(1);
 }
-// The test, by time: one step every 1.5 seconds.
+// The test, by time: one step every 1.5 seconds. The steps 101 to 115 come between 3 and 4.
 static void step(int n) {
+    constexpr int SAVES = 15;
+    n = n < 4 ? n : n < 4 + SAVES ? 97 + n : n - SAVES;
     switch (n) {
+        case 101: save("CNF-Larp-Community", true), save("NewRunner", true); tap(VK_F12); tap(VK_RIGHT); break;
+        case 102: expect(untouched() && said("Nothing changed. Save the game by hand"), "no save from this session: no change"); setting(saves("CNF-Larp-Community").c_str()); tap(VK_RIGHT); break;
+        case 103: expect(untouched() && said("Save the game by hand"), "old saves of another runner in the settings: no change"); setting(L"D:\\nothing\\saves"); tap(VK_RIGHT); break;
+        case 104: expect(untouched() && said("is not a saves folder"), "a wrong path in the settings: no change"); setting(L""); save("CNF-Larp-Community"), save("NewRunner"); tap(VK_RIGHT); break;
+        case 105: expect(untouched() && said("More than one saves folder"), "two folders in use: no change"); save("CNF-Larp-Community", true), save("NewRunner", true); for (int i = 0; i < 5; i++) tap(VK_DOWN); tap(VK_RIGHT); break;
+        case 106: g_rel = 70; g_state = 2; break;
+        case 107: expect(untouched() && g_rel == 70 && said("The lock waits. Save the game by hand"), "a lock waits for a save"); save("NewRunner"); break;
+        case 112: expect(g_rel == 100 && g_state == 3 && saved() == "NewRunner", "after the save: a backup of only this runner, and the lock works"); tap(VK_RIGHT); for (int i = 0; i < 5; i++) tap(VK_UP); tap(VK_F12); break;
+        case 113: g_thread = 6, g_relWrites = g_stateWrites = 0; break;  // another load
         case 0: tap(VK_F12); tap(VK_RIGHT); break;  // the menu during a load
         case 1: expect(!g_profileWrites && !hasBackup(), "no write while the game loads"); tap(VK_F12); g_loading = false; break;
         case 4: expect(g_texts == 0, "dynamic meters are hidden at load"); g_rel = 95; break;
@@ -128,7 +167,7 @@ API uint64_t* nativeCall() {
 }
 API void keyboardHandlerRegister(KeyHandler h) { g_keys = h; }
 API void keyboardHandlerUnregister(KeyHandler) {}
-API void showNotification(const char* s) { puts(s); }
+API void showNotification(const char* s) { puts(g_said.assign(s).c_str()); }
 API BOOL getPadState(WORD* p) { return p[0] = g_pad, TRUE; }
 API void blockGameInput(uint32_t) {}
 API void drawRect(float, float y, float, float h, uint32_t) { g_lowest = max(g_lowest, y + h); }
@@ -139,14 +178,9 @@ API void drawImage(int, float, float, float, float, float) {}
 int main() {  // run in build\fake
     char here[MAX_PATH];
     GetCurrentDirectoryA(MAX_PATH, here);
-    const std::string base = here, saves = base + "\\CNF-Larp-Community\\data\\7952987A\\saves";
-    SetEnvironmentVariableA("LOCALAPPDATA", here);
-    _putenv_s("LOCALAPPDATA", here);
-    for (size_t i = base.size(); i != std::string::npos; i = saves.find('\\', i + 1)) CreateDirectoryA(saves.substr(0, i).c_str(), nullptr);
-    CreateDirectoryA(saves.c_str(), nullptr);
-    FILE* f = fopen((saves + "\\slot").c_str(), "wb");
-    assert(f);
-    fputs("a save", f), fclose(f);
+    const std::string base = here;
+    for (const char* name : {"LOCALAPPDATA", "APPDATA"}) SetEnvironmentVariableA(name, (base + "\\" + name).c_str());  // never the real saves
+    SetEnvironmentVariableA("LARP_DATA_DIR", nullptr);
     HMODULE vh = LoadLibraryA((base + "\\ViceHook.dll").c_str());
     assert(vh && LoadLibraryA((base + "\\HudMeters.asi").c_str()));
     reinterpret_cast<void (*)(const char*)>(GetProcAddress(vh, "runMain"))((base + "\\HudMeters\\backups").c_str());
