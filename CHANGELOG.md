@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.4
+## 1.0.4 (2026-12-17)
 
 - The save backup works with any game runner. The mod takes the saves folder that got a save since you started the game. The name of the runner does not matter.
 - The mod never copies old saves of another runner. If it is not certain which folder is yours, it changes no score and tells you what to do.
