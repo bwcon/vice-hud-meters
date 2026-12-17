@@ -25,7 +25,6 @@ You need [ViceHook](https://github.com/0x000NULL/vicehook/releases/latest) 0.9.0
    | You play with | Your `mods` folder |
    |---|---|
    | Vodka | `%LOCALAPPDATA%\Vodka\mods` (paste this into the address bar of File Explorer) |
-   | LarpCity | the folder `mods` that has your `ViceHook.dll` |
 
    ```
    mods
@@ -85,7 +84,7 @@ If you have VISE Menu 0.5.0 or later, the same controls are also there: **F4**, 
 
 ## Questions
 
-**Does it work with my version?** The mod is for game build 1.0.2.1. It is tested with Vodka. It also knows the folders of LarpCity, but it is not tested there yet. If you try it, please tell me in the [issues](https://github.com/bwcon/vice-hud-meters/issues).
+**Does it work with my version?** The mod is for game build 1.0.2.1. It is tested with Vodka.
 
 **F12 does something else on my PC.** F12 is also the key for screenshots in Steam. Open `mods\HudMeters\HudMeters.ini`, change `key=F12` to another key, for example `key=F9`, and start the game again.
 
