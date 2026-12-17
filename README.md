@@ -20,11 +20,7 @@ You need [ViceHook](https://github.com/0x000NULL/vicehook/releases/latest) 0.9.0
 
 1. **Close the game.**
 2. **Download** the zip and open it.
-3. **Copy** `HudMeters.asi` and the folder `HudMeters` into your `mods` folder:
-
-   | You play with | Your `mods` folder |
-   |---|---|
-   | Vodka | `%LOCALAPPDATA%\Vodka\mods` (paste this into the address bar of File Explorer) |
+3. **Copy** `HudMeters.asi` and the folder `HudMeters` into your `mods` folder. It is the folder `mods` of your game runner, the one that has `ViceHook.dll`:
 
    ```
    mods
@@ -84,7 +80,7 @@ If you have VISE Menu 0.5.0 or later, the same controls are also there: **F4**, 
 
 ## Questions
 
-**Does it work with my version?** The mod is for game build 1.0.2.1. It is tested with Vodka.
+**Does it work with my version?** The mod is for game build 1.0.2.1, in a game runner (the program that runs Vice City on your PC) that loads ViceHook. If it does not work with yours, please tell me in the [issues](https://github.com/bwcon/vice-hud-meters/issues).
 
 **F12 does something else on my PC.** F12 is also the key for screenshots in Steam. Open `mods\HudMeters\HudMeters.ini`, change `key=F12` to another key, for example `key=F9`, and start the game again.
 
