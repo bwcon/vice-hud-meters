@@ -16,7 +16,7 @@
 
 ## Install in 1 minute
 
-You need [ViceHook](https://github.com/0x000NULL/vicehook/releases/latest) 0.9.0 or later. If you already use ViceMenu, you have it.
+You need [ViceHook](https://github.com/0x000NULL/vicehook/releases/latest) 0.9.0 or later. If you already use ViceMenu, you have it. The new menu needs ViceHook 0.11, and 0.15 for its own font. With an older one, you get the plain menu.
 
 1. **Close the game.**
 2. **Download** the zip and open it.
@@ -28,7 +28,7 @@ You need [ViceHook](https://github.com/0x000NULL/vicehook/releases/latest) 0.9.0
    ├── HudMeters.asi       <- copy this
    └── HudMeters           <- and this folder
    ```
-4. **Start the game.** The message "HUD Meters on" tells you that it works. Load your story and press **F12**.
+4. **Start the game.** The message "HUD Meters on" at the top right tells you that it works. Load your story and press **F12**.
 
 No ViceHook, but you have VISE? See [Install with VISE](#install-with-vise).
 
@@ -56,6 +56,12 @@ Each time you reach a new level, the icon and the color change. Jason and Lucia 
 
 ![The menu of HUD Meters in the game](docs/media/menu.jpg)
 
+The menu has four pages: **Criminal**, **Relationship**, **Options** and **About**. While it is open, the meters are inside it.
+
+| Relationship | Options |
+|---|---|
+| ![The page Relationship with the four levels](docs/media/menu-relationship.jpg) | ![The page Options with a small screen that shows the place and size of the meters](docs/media/menu-options.jpg) |
+
 | In the menu | What it does |
 |---|---|
 | **Criminal profile**, **Relationship** | Left and Right change the score by 1 point. Hold the key to go fast. |
@@ -68,10 +74,11 @@ Each time you reach a new level, the icon and the color change. Jason and Lucia 
 | | Keyboard | Controller |
 |---|---|---|
 | Open or close the menu | F12 | RB + left stick click |
+| Go to another page | Q, E | LB, RB |
 | Select a line | Up, Down | D-pad up, down |
 | Change it | Left, Right | D-pad left, right |
-| Undo | Enter | A |
-| Close | Backspace | B |
+| Undo, or turn a switch | Enter | A |
+| Close | Esc, Backspace | B |
 
 If you have VISE Menu 0.5.0 or later, the same controls are also there: **F4**, then *Extensions & Custom Menus*, then *HUD Meters*.
 
@@ -116,6 +123,7 @@ Some things are different in VISE:
 
 - The folder `HudMeters` with the settings and the backups is next to `vise_core.dll`, not in `mods`.
 - The marker is a white line, because VISE cannot draw the icons yet.
+- The menu is the plain one: one page with all lines.
 - VISE does not stop the game from reading your keys while the menu is open. So the arrow keys and the D-pad can also do something in the game.
 
 </details>
@@ -196,5 +204,7 @@ Run `build.cmd` with the Visual Studio 2022 Build Tools. It builds the plugin, c
 - [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich runs the mod.
 - [karma-control](https://github.com/fartcannon420/karma-control) by fartcannon420 found the limits and the names of the criminal profile levels.
 - [vi-natives](https://github.com/ragetools/vi-natives) has the names of the game functions.
+- **Menu design:** DeraFPV (Chidera Okonkwo), the creator of [LeonidaFPV](https://github.com/0x-denzel/LeonidaFPV). The menu of this mod uses that design, with other colors. Thank you!
+- [Saira Condensed](https://github.com/Omnibus-Type/Saira) by Omnibus-Type is the font of the menu.
 
 GPL-3.0, see [LICENSE](LICENSE). Details: [THIRD_PARTY.md](THIRD_PARTY.md). Changes: [CHANGELOG.md](CHANGELOG.md). For the story mode only. The mod contains no game files, and it is not connected to the makers of the game.

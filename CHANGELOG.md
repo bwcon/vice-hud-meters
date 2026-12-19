@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.3 (2026-12-19)
+
+- A new menu with four pages: Criminal, Relationship, Options and About. LB and RB, or Q and E, go to another page. Esc also closes the menu. All other keys stay the same. The menu design is by DeraFPV, the creator of LeonidaFPV.
+- The pages of the scores show the meter, the score at load and all four levels. The page Options shows a small screen with the meters at their place and size.
+- The messages of the mod are small cards at the top right, in the look of the menu. A long message stays longer.
+- While the new menu is open, the meters are in it and not on the screen. The game does not get your keys, the mouse buttons, LB and RB.
+- The new menu and the cards need ViceHook 0.11, and 0.15 for their own font. With an older ViceHook, or in VISE, the plain menu and the plain messages stay.
+- There was no public version 1.1.0, 1.1.1 or 1.1.2.
+
 ## 1.0.4 (2026-12-17)
 
 - The save backup works with any game runner. The mod takes the saves folder that got a save since you started the game. The name of the runner does not matter.

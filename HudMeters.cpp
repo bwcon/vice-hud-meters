@@ -17,11 +17,14 @@
 #include <filesystem>
 #include <string>
 #include <utility>
+#include <map>
+#include <tuple>
 #include <vector>
 #include "saves_folder.h"
 
 namespace fs = std::filesystem;
 using Ms = unsigned long long;
+static const char* const kVersion = "1.1.3";
 
 // ---- Levels --------------------------------------------------------------------------------------
 
@@ -101,12 +104,12 @@ static int pick(const std::string& text, const char* const* names, int count, in
     return other;
 }
 // "F12", "K", "5", "home" or a key code such as 0x7B. 0: no key. A text that is not known gives OTHER.
+static const struct { const char* name; int key; } kKeyNames[] = {
+    {"none", 0}, {"home", VK_HOME}, {"end", VK_END}, {"insert", VK_INSERT}, {"delete", VK_DELETE},
+    {"pageup", VK_PRIOR}, {"pagedown", VK_NEXT}, {"pause", VK_PAUSE}};
 static int keyOf(const std::string& text, int other) {
-    static const struct { const char* name; int key; } names[] = {
-        {"none", 0}, {"home", VK_HOME}, {"end", VK_END}, {"insert", VK_INSERT}, {"delete", VK_DELETE},
-        {"pageup", VK_PRIOR}, {"pagedown", VK_NEXT}, {"pause", VK_PAUSE}};
     const std::string s = trim(text);
-    for (const auto& n : names)
+    for (const auto& n : kKeyNames)
         if (s == n.name) return n.key;
     if (s.size() == 1 && isalnum(static_cast<unsigned char>(s[0]))) return toupper(static_cast<unsigned char>(s[0]));
     char* end = nullptr;
@@ -121,10 +124,10 @@ static int keyOf(const std::string& text, int other) {
     return other;
 }
 // "RB+LS": the buttons to press together. 0: none.
+static const struct { const char* name; unsigned bit; } kPadNames[] = {
+    {"lb", 0x0100}, {"rb", 0x0200}, {"ls", 0x0040}, {"rs", 0x0080}, {"up", 0x0001}, {"down", 0x0002}, {"left", 0x0004}, {"right", 0x0008},
+    {"menu", 0x0010}, {"view", 0x0020}, {"a", 0x1000}, {"b", 0x2000}, {"x", 0x4000}, {"y", 0x8000}};
 static unsigned padOf(const std::string& text, unsigned other) {
-    static const struct { const char* name; unsigned bit; } names[] = {
-        {"up", 0x0001}, {"down", 0x0002}, {"left", 0x0004}, {"right", 0x0008}, {"menu", 0x0010}, {"view", 0x0020},
-        {"ls", 0x0040}, {"rs", 0x0080}, {"lb", 0x0100}, {"rb", 0x0200}, {"a", 0x1000}, {"b", 0x2000}, {"x", 0x4000}, {"y", 0x8000}};
     std::string s = trim(text);
     if (s == "none") return 0;
     unsigned bits = 0;
@@ -132,13 +135,29 @@ static unsigned padOf(const std::string& text, unsigned other) {
         const size_t plus = s.find('+');
         const std::string part = trim(s.substr(0, plus));
         unsigned bit = 0;
-        for (const auto& n : names)
+        for (const auto& n : kPadNames)
             if (part == n.name) bit = n.bit;
         if (!bit) return other;
         bits |= bit;
         s = plus == std::string::npos ? "" : s.substr(plus + 1);
     }
     return bits ? bits : other;
+}
+// The way back, for the menu. "": none.
+static std::string keyName(int key) {
+    for (const auto& n : kKeyNames)
+        if (key == n.key) return key ? n.name : "";
+    if (key >= VK_F1 && key <= VK_F24) return "F" + std::to_string(key - VK_F1 + 1);
+    if (key < 128 && isalnum(key)) return std::string(1, static_cast<char>(key));
+    char b[8];
+    snprintf(b, sizeof(b), "0x%02X", static_cast<unsigned>(key) & 0xFF);
+    return b;
+}
+static std::string padName(unsigned pad) {
+    std::string s;
+    for (const auto& n : kPadNames)
+        if (pad & n.bit) s += (s.empty() ? "" : " + ") + std::string(n.name);
+    return s;
 }
 
 static const char kIniText[] =
@@ -290,13 +309,25 @@ static void makeRoom(Room& r, float height, Ms now) {
 // ---- Menu ----------------------------------------------------------------------------------------
 
 enum Row { R_WHO, R_PROFILE, R_PROFILE_LEVEL, R_PROFILE_LOCK, R_REL, R_REL_LEVEL, R_REL_LOCK, R_UNDO, R_M_PROFILE, R_M_REL, R_M_WHO, R_POSITION, R_SIZE, R_FLASH, ROWS };
-enum Key { K_NONE, K_TOGGLE, K_UP, K_DOWN, K_LEFT, K_RIGHT, K_OK, K_BACK };
+enum Key { K_NONE, K_TOGGLE, K_UP, K_DOWN, K_LEFT, K_RIGHT, K_OK, K_BACK, K_PREV, K_NEXT };
+// The menu with tabs (menu.inc) shows a part of the rows on each page. The plain menu shows all rows.
+enum Tab { TAB_PROFILE, TAB_REL, TAB_METERS, TAB_ABOUT, TABS };
+struct RowList { int first, n, undo; };  // undo: 1 if R_UNDO comes after them
+static RowList rowsOf(int tab) {
+    static const RowList all[TABS] = {{R_WHO, 4, 1}, {R_REL, 3, 1}, {R_M_PROFILE, 6, 0}, {ROWS, 0, 0}};
+    return all[tab];
+}
 // The scores that the player asked for. The plugin writes them a moment after the last press, so a held key is one write.
 struct Edit {
     bool on[SCORES] = {};
     float v[SCORES] = {};
     Ms at = 0;
     bool any() const { return on[0] || on[1] || on[2]; }
+};
+struct Motion {  // the slides in the menu with tabs
+    Ms at = 0;
+    int tab = -1;
+    float open = 0, page = 1, sel = -1, tabX = 0, tabW = 0, knob[8] = {};
 };
 struct State {
     bool ok = false;           // a story is loaded and the scores are readable
@@ -308,6 +339,8 @@ struct State {
     Settings set;
     bool open = false;
     int row = R_PROFILE, who = JASON;
+    bool tabbed = false, pad = false;  // the menu with tabs; the last key came from the controller
+    int tab = TAB_PROFILE;
     std::string status;
 };
 static float wanted(const State& s, int which) { return s.edit.on[which] ? s.edit.v[which] : s.now.v[which]; }
@@ -322,6 +355,20 @@ static void ask(State& s, int which, float v, Ms now) {
 }
 // A key in the open menu. True when a setting changed.
 static bool menuKey(State& s, Key k, bool held, Ms now) {
+    if (k == K_PREV || k == K_NEXT) {
+        if (!s.tabbed || held) return false;
+        s.tab = (s.tab + (k == K_PREV ? TABS - 1 : 1)) % TABS;
+        s.row = rowsOf(s.tab).first;
+        return false;
+    }
+    if (s.tabbed && (k == K_UP || k == K_DOWN)) {
+        const RowList r = rowsOf(s.tab);
+        const int count = r.n + r.undo, to = (s.row == R_UNDO ? r.n : s.row - r.first) + (k == K_UP ? -1 : 1);
+        if (!count || (held && (to < 0 || to >= count))) return false;
+        const int at = (to + count) % count;
+        s.row = at == r.n ? static_cast<int>(R_UNDO) : r.first + at;
+        return false;
+    }
     if (k == K_UP || k == K_DOWN) {
         const int to = s.row + (k == K_UP ? -1 : 1);
         if (to >= 0 && to < ROWS) s.row = to;
@@ -405,6 +452,7 @@ static std::string simple(std::string s) {
     return s;
 }
 static void text(std::string s, float x, float y, float size, uint32_t c, Align align = LEFT) {
+    if (size * g_h / 1080 < 6) return;  // ViceHook draws no smaller letters (the small screen in the menu)
     if (g_simpleFont) s = simple(s);
     vhText(s.c_str(), x / wide(), y / 1080, size / 1080, fade(c), align);
 }
@@ -450,7 +498,7 @@ static void drawBar(const Scale& s, float v, const Meter* m, bool change, uint32
     }
     const bool every = w / (s.hi - s.lo) >= 2.9f * px;  // with less space, the single points would run together
     for (int p = static_cast<int>(s.lo) + 1; p < static_cast<int>(s.hi); p++) {
-        if (p % 5 && !every) continue;
+        if ((p % 5 && !every) || 5 * w / (s.hi - s.lo) < 7 * px) continue;  // none at all on the small screen in the menu
         bool edge = false;  // the gap between two levels is a notch itself
         for (float start : s.start) edge |= std::fabs(static_cast<float>(p) - start) < 1.5f;
         if (edge) continue;
@@ -578,6 +626,8 @@ static void drawMenu(const State& s) {
     for (const std::string& l : wrapText(status, 66)) text(l, inner, ly, 18, s.status.empty() ? kDim : kWhite), ly += 25;
     text(kFooter, inner, y + height - 32, 15, kDim);
 }
+
+#include "menu.inc"
 
 #ifdef HM_SELFTEST
 #include "selftest.inc"

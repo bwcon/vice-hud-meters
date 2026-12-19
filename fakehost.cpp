@@ -71,6 +71,51 @@ static void expect(bool ok, const char* what) {
     fflush(stdout);
     if (!ok) ExitProcess(1);
 }
+#ifdef TABS
+// The menu with tabs, as ViceHook 0.15 draws it. The other test covers the rest of the mod.
+static int g_polys, g_big, g_measured, g_disabled;  // in one frame: shapes, texts in our own font
+static uint32_t g_block;
+static std::string g_shown;  // the texts in our own font since the last tap
+static void step(int n) {
+    switch (n) {
+        case 1: g_loading = false; break;
+        case 2: expect(g_shown.find("HUD Meters on") != std::string::npos && g_said.empty(), "the message is a card in the look of the menu"); break;
+        case 4: save("NewRunner"); g_polys = 0; break;
+        case 5: break;
+        case 6: expect(!g_polys && !g_texts, "the card goes away"); tap(VK_F12); break;
+        case 7: expect(g_polys > 20 && g_big > 20, "F12 opens the menu with tabs, in our own font"); expect(!g_measured, "an open menu measures no text again"); expect(g_block == 7 && g_disabled == 15, "the game does not get the keys, the mouse buttons, LB and RB"); tap(VK_RIGHT); tap('E'); tap(VK_DOWN); tap(VK_LEFT); break;
+        case 8: expect(g_profileWrites == 1 && g_profile[0] == -47, "Profile: one point up"); expect(g_relWrites == 1 && g_rel == 61 && g_state == 2, "E, Relationship: jump to a level"); tap('Q'); g_pad = 0x0200; break;
+        case 9: g_pad = 0; break;  // RB goes up: Relationship again
+        case 10: tap(VK_UP); tap(VK_RETURN); break;  // around to Undo
+        case 11: expect(g_rel == 100 && g_state == 3 && std::fabs(g_profile[0] + 47.1f) < 0.001f, "RB, and Undo at the end of the page"); g_pad = 0x0200; break;
+        case 12: g_pad = 0x0240; break;  // RB + left stick closes; RB alone would go to Meters
+        case 13: expect(!g_polys, "RB + left stick closes the menu"); g_pad = 0x0200; break;
+        case 14: g_pad = 0; break;
+        case 15: g_pad = 0x0200; break;
+        case 16: g_pad = 0x0240; break;
+        case 17: expect(g_polys > 20, "and opens it"); g_pad = 0; break;
+        case 18: tap(VK_DOWN); tap(VK_DOWN); tap(VK_RIGHT); break;  // still on the page Relationship: the level is already the highest
+        case 19: g_rel = 70, g_state = 2; break;
+        case 20: expect(g_rel == 70, "RB in a combination changed no tab"); tap(VK_DOWN); tap(VK_RIGHT); break;
+        case 21: g_rel = 60, g_state = 1; break;
+        case 22: expect(g_rel == 70, "the lock holds the score"); tap(VK_BACK); break;
+        case 23: expect(!g_polys, "Backspace closes the menu"); expect(!g_block, "and the game gets its keys back"); tap(VK_F12); tap('E'); break;  // Meters
+        case 24: g_rel = 70; g_pad = 0x0200; break;
+        case 25: g_pad = 0x0208; break;  // RB + D-pad right is for another menu: the first row stays
+        case 26: g_pad = 0; break;
+        case 27: {
+            char mode[16] = "";
+            GetPrivateProfileStringA("HudMeters", "profile", "", mode, 16, (fs::path(g_backups).parent_path() / "HudMeters.ini").string().c_str());
+            expect(g_polys > 20 && !strcmp(mode, "dynamic"), "RB + D-pad right changes nothing");
+            tap(VK_RIGHT), tap(VK_ESCAPE);
+            break;
+        }
+        case 28:
+            expect(!g_polys, "Esc closes the menu");
+            puts("fake game, menu with tabs: passed"); fflush(stdout); ExitProcess(0);
+    }
+}
+#else
 // The test, by time: one step every 1.5 seconds. The steps 101 to 115 come between 3 and 4.
 static void step(int n) {
     constexpr int SAVES = 15;
@@ -120,6 +165,7 @@ static void step(int n) {
         case 36: expect(g_lowest > 0.87f && g_lowest < 0.89f, "RB and then D-pad right is for another mod"); puts("fake game: passed"); fflush(stdout); ExitProcess(0);
     }
 }
+#endif
 
 #define API extern "C" __declspec(dllexport)
 API void scriptRegister(HMODULE, void (*m)()) { g_main = m; }
@@ -133,6 +179,9 @@ API void scriptWait(DWORD) {
     if (const int n = static_cast<int>((GetTickCount64() - start) / 1500); n > done) step(done = n);
     press();
     g_texts = 0, g_lowest = 0;
+#ifdef TABS
+    g_polys = g_big = g_disabled = g_measured = 0, g_block = 0;
+#endif
 }
 API void nativeInit(uint64_t id) { g_id = id, g_n = 0; }
 API void nativePush64(uint64_t v) { g_args[g_n++] = v; }
@@ -143,6 +192,10 @@ API uint64_t* nativeCall() {
     auto put = [&](float f) { memcpy(&r, &f, 4); };
     const int who = g_n && static_cast<uint32_t>(g_args[0]) == 0x2FE5AF54;
     switch (g_id) {
+#ifdef TABS
+        case 0xF863094301664992: assert(g_n == 3 && g_args[0] < 3 && g_args[2] == 1), g_disabled |= 1 << g_args[0]; break;
+        case 0x11D6124E121B891A: assert(g_n == 2 && g_args[0] == 0), g_disabled |= 8; break;
+#endif
         case 0x6F9A64F38E2B40A7: r = g_loading; break;
         case 0x6471F11FF69D8A77: r = 1; break;
         case 0x726FFB7950D1EB82: r = 0x257E5BAC; break;
@@ -169,7 +222,15 @@ API void keyboardHandlerRegister(KeyHandler h) { g_keys = h; }
 API void keyboardHandlerUnregister(KeyHandler) {}
 API void showNotification(const char* s) { puts(g_said.assign(s).c_str()); }
 API BOOL getPadState(WORD* p) { return p[0] = g_pad, TRUE; }
+#ifdef TABS
+API void blockGameInput(uint32_t what) { g_block = what; }
+API void drawPoly(const float*, int n, uint32_t) { assert(n >= 3 && n <= 64), g_polys++; }
+API void drawTextFont(const char* s, float, float, float, uint32_t, int, int font) { g_big += font >= 64, g_shown += s, g_shown += ' '; }
+API float getTextWidthFont(const char* s, float size, int) { return g_measured++, static_cast<float>(strlen(s)) * size * 0.25f; }
+API int createFont(const char* path, int, BOOL) { return GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES ? -1 : 64; }
+#else
 API void blockGameInput(uint32_t) {}
+#endif
 API void drawRect(float, float y, float, float h, uint32_t) { g_lowest = max(g_lowest, y + h); }
 API void drawText(const char*, float, float, float, uint32_t, int) { g_texts++; }
 API int createTexture(const char* path) { return GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES ? -1 : 0; }

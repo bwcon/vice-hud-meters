@@ -18,12 +18,12 @@ static void (*vhNotify)(const char*);
 static void (*vhBlock)(uint32_t);
 static BOOL (*vhPad)(VhPad*);
 static int (*vhTexture)(const char*);
+static int (*vhFont)(const char*, int, BOOL);
 template <typename T> static bool bind(T& f, const char* name) {
     f = reinterpret_cast<T>(GetProcAddress(g_vh, name));
     return f != nullptr;
 }
 
-static const char* const kVersion = "1.0.4";
 static fs::path g_dir;  // <mods>\HudMeters
 static State g_s;
 
@@ -51,7 +51,7 @@ constexpr uint64_t kPlayerPed = 0x6471F11FF69D8A77, kPlayerId = 0x726FFB7950D1EB
                    kGetRel = 0x90E741FD01D39097, kGetRelState = 0x079CC8ACD422F8FD, kRelLocked = 0x7FDE211BF54D8DD8,
                    kRelLocked2 = 0xD91F18C8268DCF73, kRelSetting = 0x3BD829C2732F126A,
                    kPlayerIndex = 0x26A8372BB81C7A4F, kFocusing = 0xF8F71B7DE5AE4019, kTargetting = 0xF06CA07CB9FA3991,
-                   kSetRel = 0xE511D254B392363D, kSetRelState = 0x3F29BC097139E9E0;
+                   kDisableControl = 0xF863094301664992, kExclusive = 0x11D6124E121B891A, kSetRel = 0xE511D254B392363D, kSetRelState = 0x3F29BC097139E9E0;
 constexpr uint32_t kId[2] = {0x257E5BAC, 0x2FE5AF54};  // the records of Jason and Lucia
 
 static uint64_t call(uint64_t id, const uint64_t* args = nullptr, int n = 0) {
@@ -118,6 +118,12 @@ static bool partnerMenu(Ms now) {
     static bool told;
     if (open && !told) told = true, logf("the meters make room: partner");
     return open;
+}
+
+// A message for the player: a card in the look of the menu, or without that menu a notification of ViceHook.
+static void say(const std::string& text, bool warn) {
+    if (g_s.tabbed) tabs::say(text, warn);
+    else vhNotify(text.c_str());
 }
 
 // ---- Save backup ---------------------------------------------------------------------------------
@@ -281,7 +287,7 @@ static void holdLocks(Scores& s) {
             if (wait) retry = GetTickCount64() + 5000;
             else g_s.set.lock[i] = 0;  // only until the next start
             g_s.status = (wait ? "The lock waits. " : "The lock is off. ") + why;
-            if (told != g_s.status) told = g_s.status, vhNotify(("HUD Meters: " + told).c_str());
+            if (told != g_s.status) told = g_s.status, say("HUD Meters: " + told, true);
             continue;
         }
         const float got = writeScore(i, g_s.hold[i]);
@@ -300,7 +306,7 @@ static void applyEdit() {
     std::string backup, why;
     if (!backupOnce(backup, why)) {
         g_s.status = "Nothing changed. " + why;
-        vhNotify(("HUD Meters: " + g_s.status).c_str());  // the page in VISE Menu does not show the status
+        if (!g_s.open || !g_s.tabbed) say("HUD Meters: " + g_s.status, true);  // the page in VISE Menu does not show the status, the open menu does
         return;
     }
     std::string limit;
@@ -349,7 +355,9 @@ static void keyHandler(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDown, BOOL isU
 }
 static void takeKey(DWORD key, bool isUp) {
     const Key k = g_s.set.key && key == static_cast<DWORD>(g_s.set.key) ? K_TOGGLE : key == VK_UP ? K_UP : key == VK_DOWN ? K_DOWN
-                  : key == VK_LEFT ? K_LEFT : key == VK_RIGHT ? K_RIGHT : key == VK_RETURN ? K_OK : key == VK_BACK ? K_BACK : K_NONE;
+                  : key == VK_LEFT ? K_LEFT : key == VK_RIGHT ? K_RIGHT : key == VK_RETURN ? K_OK : key == VK_BACK ? K_BACK
+                  : key == 'Q' ? K_PREV : key == 'E' ? K_NEXT : key == VK_ESCAPE && g_s.tabbed ? K_BACK : K_NONE;
+    g_s.pad = false;
     if (isUp) keyUp(k);
     else keyDown(k);
 }
@@ -363,9 +371,14 @@ static void readPad() {
     prev = cur;
     if (!(cur & 0x0008)) g_partnerSince = 0;
     else if ((down & 0x0008) && !(cur & 0x0300)) g_partnerSince = GetTickCount64();  // without LB or RB
+    if (down) g_s.pad = true;
+    // LB and RB change the tab when they go up, and only alone: RB + left stick closes this menu, and other mods have combinations too.
+    static unsigned bumper = 0;
+    if (down) bumper = cur == 0x0100 || cur == 0x0200 ? cur : 0;
+    if (bumper && (up & bumper)) keyDown(bumper == 0x0100 ? K_PREV : K_NEXT), g_heldKey = K_NONE, bumper = 0;
     if (combo && (cur & combo) == combo && (down & combo)) return keyDown(K_TOGGLE);
     for (const auto& m : map) {
-        if (down & m.bit) keyDown(m.key);
+        if ((down & m.bit) && !(g_s.tabbed && (cur & 0x0300))) keyDown(m.key);  // RB + D-pad right opens another menu
         if (up & m.bit) keyUp(m.key);
     }
 }
@@ -412,11 +425,55 @@ static void loadIcons() {
     }
     logf("%d of %d icons", count, ICONS);
 }
+// The menu with tabs, if this ViceHook can draw it. Our own fonts need ViceHook 0.15; before that, a font of Windows.
+static void loadMenu() {
+    g_s.tabbed = !g_simpleFont && vhPoly && vhTextFont && (vhWidthFont || vhWidth);
+    bool own = g_s.tabbed && vhFont && vhWidthFont;
+    for (int i = 0; own && i < FACES; i++) own = (g_font[i] = vhFont((g_dir / L"fonts" / kFontFile[i]).u8string().c_str(), 0, FALSE)) >= 0;
+    if (!own) std::fill(g_font, g_font + FACES, -1);
+    if (g_s.tabbed) {  // the places of the cards, for all mods in this game. The memory stays until the game ends.
+        const std::wstring name = L"Local\\ViceCityModCards." + std::to_wstring(GetCurrentProcessId());
+        const HANDLE map = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(tabs::CardPlace) * tabs::kPlaces, name.c_str());
+        if (void* p = map ? MapViewOfFile(map, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(tabs::CardPlace) * tabs::kPlaces) : nullptr) tabs::g_places = static_cast<tabs::CardPlace*>(p);
+    }
+    logf("menu: %s", !g_s.tabbed ? "plain (ViceHook before 0.11, or VISE)" : own ? "tabs" : "tabs, with a font of Windows");
+}
+// ViceHook keeps the keyboard, the D-pad, A, B and the mouse buttons from the game, but not LB and RB.
+static constexpr uint32_t joaat(const char* t) {
+    uint32_t h = 0;
+    for (; *t; ++t) h += static_cast<uint32_t>(*t >= 'A' && *t <= 'Z' ? *t + 32 : *t), h += h << 10, h ^= h >> 6;
+    h += h << 3, h ^= h >> 11, h += h << 15;
+    return h;
+}
+static void blockBumpers() {
+    // The names come from older games of this kind. The game ignores a name that it does not have.
+    static constexpr uint32_t controls[] = {joaat("INPUT_SELECT_WEAPON"), joaat("INPUT_OPEN_WHEEL_MENU"), joaat("INPUT_NEXT_WEAPON"), joaat("INPUT_PREV_WEAPON"),
+                                            joaat("INPUT_SELECT_NEXT_WEAPON"), joaat("INPUT_SELECT_PREV_WEAPON"), joaat("INPUT_COVER"), joaat("INPUT_COVER_TRANSITION"),
+                                            joaat("INPUT_VEH_HANDBRAKE"), joaat("INPUT_VEH_HANDBRAKE_ALT"),
+                                            joaat("INPUT_VEH_SELECT_NEXT_WEAPON"), joaat("INPUT_VEH_SELECT_PREV_WEAPON"), joaat("INPUT_VEH_AIM")};
+    // Group 0 alone did not stop the cover in the game. This way comes from Mission Replay.
+    static const bool known = vhExists(kDisableControl) != 0, exclusive = vhExists(kExclusive) != 0;
+    for (const uint32_t c : {joaat("INPUT_FRONTEND_LB"), joaat("INPUT_FRONTEND_RB")}) {
+        const uint64_t args[] = {0, c};
+        if (exclusive) call(kExclusive, args, 2);
+    }
+    for (const uint32_t c : controls)
+        for (uint64_t group = 0; group < 3; group++) {
+            const uint64_t args[] = {group, c, 1};
+            if (known) call(kDisableControl, args, 3);
+        }
+}
+static void windowSize() {
+    RECT c{};
+    if (GetClientRect(GetForegroundWindow(), &c) && c.right > 0 && c.bottom > 0) g_w = static_cast<float>(c.right), g_h = static_cast<float>(c.bottom);
+}
 static void scriptMain() {
     g_s.set = loadSettings(g_dir / L"HudMeters.ini");
     vhKeyReg(keyHandler);
     logf("loaded, version %s, in %s", kVersion, g_simpleFont ? "VISE" : "ViceHook");
     loadIcons();
+    loadMenu();
+    Motion motion;
     bool canRead = true;
     for (uint64_t id : {kPlayerPed, kPlayerId, kThreadId, kLoading, kGetProfile, kGetLevel, kGetWarning, kGetRel, kGetRelState,
                         kRelLocked, kRelLocked2, kRelSetting})
@@ -424,9 +481,12 @@ static void scriptMain() {
     g_canWrite[0] = vhExists(kSetProfile) != 0;
     g_canWrite[1] = vhExists(kSetRel) && vhExists(kSetRelState);
     const bool canFade = vhExists(kFadedOut) != 0;
-    vhNotify(canRead ? "HUD Meters on" : "HUD Meters: this game version is not supported");
-    if (!canRead)
-        for (;;) vhWait(60000);
+    say(canRead ? "HUD Meters on" : "HUD Meters: this game version is not supported", !canRead);
+    while (!canRead) {
+        vhWait(tabs::g_cards.empty() ? 60000 : 0);
+        windowSize();
+        tabs::drawCards(GetTickCount64());
+    }
     Ms next = 0, nextRoom = 0;
     bool dark = false;  // the screen is black: no meters
     for (;;) {
@@ -443,11 +503,14 @@ static void scriptMain() {
         }
         if (visePage(GetTickCount64())) saveSettings(g_dir / L"HudMeters.ini", g_s.set);
         readKeys();
-        if (g_s.open) vhBlock(3);  // keyboard, and the pad's d-pad, A and B
-        RECT c{};
-        if (GetClientRect(GetForegroundWindow(), &c) && c.right > 0 && c.bottom > 0) g_w = static_cast<float>(c.right), g_h = static_cast<float>(c.bottom);
-        if (!dark) drawMeters(g_s, GetTickCount64());
-        if (g_s.open) drawMenu(g_s);
+        static Ms closed = 0;  // a moment longer, so that Esc or B does not also do something in the game
+        if (g_s.open) closed = GetTickCount64() + 300;
+        if (GetTickCount64() < closed) vhBlock(g_s.tabbed ? 7 : 3);  // the keyboard, the pad's d-pad, A and B, and for the large menu the mouse buttons
+        if (g_s.open && g_s.tabbed) blockBumpers();
+        windowSize();
+        if (!dark && !(g_s.open && g_s.tabbed)) drawMeters(g_s, GetTickCount64());  // the large menu shows them itself
+        if (g_s.tabbed) tabs::draw(g_s, motion, GetTickCount64()), tabs::drawCards(GetTickCount64());
+        else if (g_s.open) drawMenu(g_s);
     }
 }
 
@@ -461,6 +524,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID processEnds) {
                         bind(vhKeyUnreg, "keyboardHandlerUnregister") & bind(vhNotify, "showNotification") &
                         bind(vhBlock, "blockGameInput") & bind(vhRect, "drawRect") & bind(vhText, "drawText");
         bind(vhPad, "getPadState");
+        bind(vhPoly, "drawPoly"), bind(vhTextFont, "drawTextFont"), bind(vhWidth, "getTextWidth"), bind(vhWidthFont, "getTextWidthFont"), bind(vhFont, "createFont");
         if (!bind(vhTexture, "createTexture") || !bind(vhImage, "drawImage")) vhImage = nullptr;
         // VISE brings its own ViceHook.dll. It cannot draw pictures (0.5.0), and it has a small font.
         if (GetProcAddress(g_vh, "vise_compat_vicehook_get_stats")) vhImage = nullptr, g_simpleFont = true;

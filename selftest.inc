@@ -3,7 +3,8 @@
 #undef NDEBUG
 #include <cassert>
 #include <d2d1.h>
-#include <dwrite.h>
+#include <dwrite_3.h>
+#include <map>
 #include <wincodec.h>
 
 static ID2D1Factory* g_d2d;
@@ -27,11 +28,21 @@ static void mockRect(float x, float y, float w, float h, uint32_t c) {
     g_brush->SetColor(D2D1::ColorF(c >> 8, static_cast<float>(c & 0xFF) / 255.f));
     g_rt->FillRectangle(D2D1::RectF(x * g_w, y * g_h, (x + w) * g_w, (y + h) * g_h), g_brush);
 }
-static void mockText(const char* s, float x, float y, float size, uint32_t c, int align) {
+static struct { std::wstring family; IDWriteFontCollection1* files; } g_own[FACES];  // as ViceHook's createFont: one collection for each file
+static IDWriteTextFormat* formatOf(int font, float px) {  // 0 Segoe UI, 2 Bahnschrift, 64 to 66 our own fonts
+    static const DWRITE_FONT_WEIGHT weight[FACES] = {DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_WEIGHT_BOLD};
+    static std::map<std::pair<int, float>, IDWriteTextFormat*> made;
+    IDWriteTextFormat*& f = made[{font, px}];
+    if (f) return f->AddRef(), f;
+    assert(SUCCEEDED(font >= 64 ? g_dw->CreateTextFormat(g_own[font - 64].family.c_str(), g_own[font - 64].files, weight[font - 64], DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, px, L"en-us", &f)
+                     : font == 2 ? g_dw->CreateTextFormat(L"Bahnschrift", nullptr, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_CONDENSED, px, L"en-us", &f)
+                                 : g_dw->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, px, L"en-us", &f)));
+    return f->AddRef(), f;
+}
+static void mockTextFont(const char* s, float x, float y, float size, uint32_t c, int align, int font) {
     const std::wstring t = wstr(s);
     const float px = std::max(6.f, size * g_h);
-    IDWriteTextFormat* f = nullptr;
-    assert(SUCCEEDED(g_dw->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, px, L"en-us", &f)));
+    IDWriteTextFormat* f = formatOf(font, px);
     f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     IDWriteTextLayout* l = nullptr;
     DWRITE_TEXT_METRICS m{};
@@ -47,6 +58,70 @@ static void mockText(const char* s, float x, float y, float size, uint32_t c, in
         g_rt->DrawText(t.c_str(), static_cast<UINT32>(t.size()), f, D2D1::RectF(align ? X - g_w : X, Y, align == 2 ? X : X + g_w, Y + px * 2), g_brush);
     }
     f->Release();
+}
+static void mockText(const char* s, float x, float y, float size, uint32_t c, int align) { mockTextFont(s, x, y, size, c, align, 0); }
+static float mockWidthFont(const char* s, float size, int font) {
+    const std::wstring t = wstr(s);
+    IDWriteTextFormat* f = formatOf(font, std::max(6.f, size * g_h));
+    f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    IDWriteTextLayout* l = nullptr;
+    DWRITE_TEXT_METRICS m{};
+    assert(SUCCEEDED(g_dw->CreateTextLayout(t.c_str(), static_cast<UINT32>(t.size()), f, 10000, 1000, &l)));
+    l->GetMetrics(&m);
+    l->Release(), f->Release();
+    return m.widthIncludingTrailingWhitespace / g_w;
+}
+static float mockWidth(const char* s, float size) { return mockWidthFont(s, size, 0); }
+static void mockPoly(const float* xy, int n, uint32_t c) {
+    assert(n >= 3 && n <= 64);  // the limit of ViceHook
+    Box b{"", 1e9f, 1e9f, 0, 0};
+    for (int i = 0; i < n; i++) b.x0 = std::min(b.x0, xy[2 * i] * g_w), b.x1 = std::max(b.x1, xy[2 * i] * g_w), b.y0 = std::min(b.y0, xy[2 * i + 1] * g_h), b.y1 = std::max(b.y1, xy[2 * i + 1] * g_h);
+    g_rects.push_back(b);
+    if (!g_rt) return;
+    ID2D1PathGeometry* g = nullptr;
+    ID2D1GeometrySink* k = nullptr;
+    assert(SUCCEEDED(g_d2d->CreatePathGeometry(&g)) && SUCCEEDED(g->Open(&k)));
+    k->BeginFigure(D2D1::Point2F(xy[0] * g_w, xy[1] * g_h), D2D1_FIGURE_BEGIN_FILLED);
+    for (int i = 1; i < n; i++) k->AddLine(D2D1::Point2F(xy[2 * i] * g_w, xy[2 * i + 1] * g_h));
+    k->EndFigure(D2D1_FIGURE_END_CLOSED);
+    assert(SUCCEEDED(k->Close()));
+    g_brush->SetColor(D2D1::ColorF(c >> 8, static_cast<float>(c & 0xFF) / 255.f));
+    g_rt->FillGeometry(g, g_brush);
+    k->Release(), g->Release();
+}
+static void loadFonts(const fs::path& dir) {
+    IDWriteFactory5* f5 = nullptr;
+    assert(SUCCEEDED(g_dw->QueryInterface(&f5)));
+    for (int i = 0; i < FACES; i++) {
+        IDWriteFontSetBuilder1* b = nullptr;
+        IDWriteFontSet* set = nullptr;
+        IDWriteFontFile* file = nullptr;
+        IDWriteFontFamily* family = nullptr;
+        IDWriteLocalizedStrings* names = nullptr;
+        wchar_t name[64];
+        assert(SUCCEEDED(f5->CreateFontSetBuilder(&b)) && SUCCEEDED(f5->CreateFontFileReference((dir / kFontFile[i]).c_str(), nullptr, &file)) && SUCCEEDED(b->AddFontFile(file)));
+        assert(SUCCEEDED(b->CreateFontSet(&set)) && SUCCEEDED(f5->CreateFontCollectionFromFontSet(set, &g_own[i].files)) && g_own[i].files->GetFontFamilyCount() == 1);
+        assert(SUCCEEDED(static_cast<IDWriteFontCollection*>(g_own[i].files)->GetFontFamily(0, &family)) && SUCCEEDED(family->GetFamilyNames(&names)) && SUCCEEDED(names->GetString(0, name, 64)));
+        g_own[i].family = name;
+        names->Release(), family->Release(), file->Release(), set->Release(), b->Release();
+    }
+    f5->Release();
+}
+// 2: our own fonts (ViceHook 0.15). 1: a font of Windows and its real widths. 0: the same, but widths of another font (0.11).
+static void useFonts(int which) {
+    for (int i = 0; i < FACES; i++) g_font[i] = which == 2 ? 64 + i : -1;
+    vhWidthFont = which ? mockWidthFont : nullptr, vhWidth = mockWidth;
+}
+static void drawTabs(const State& s, Ms now) {  // after all slides ended
+    Motion m;
+    for (Ms t = 0; t <= 6; t++) {
+        g_texts.clear(), g_rects.clear();
+        auto quiet = g_rt;
+        if (t < 6) g_rt = nullptr;
+        tabs::draw(s, m, now + t * 100);
+        g_rt = quiet;
+    }
+    assert(m.open == 1 && m.page == 1);
 }
 static std::vector<IWICBitmapSource*> g_pictures;
 static void mockImage(int id, float x, float y, float w, float h, float opacity) {
@@ -273,6 +348,36 @@ static void testPure() {
     assert(st.row == ROWS - 1);
     menuKey(st, K_DOWN, false, 7);
     assert(st.row == 0);
+
+    // The menu with tabs: the same rows, a part on each page.
+    menuKey(st, K_NEXT, false, 8);
+    assert(st.tab == TAB_PROFILE);  // not in the plain menu
+    st.tabbed = true;
+    std::vector<int> seen;
+    for (int tab = 0; tab < TABS; tab++) {
+        assert(st.tab == tab);
+        const RowList list = rowsOf(tab);
+        if (tab == TAB_ABOUT) {  // no rows: nothing changes
+            const Settings before = st.set;
+            for (const Key k : {K_UP, K_DOWN, K_LEFT, K_RIGHT, K_OK}) assert(!menuKey(st, k, false, 8));
+            assert(!memcmp(&before, &st.set, sizeof(before)) && !st.edit.any());
+        } else {
+            for (int i = 0; i < list.n + list.undo; i++) seen.push_back(st.row), menuKey(st, K_DOWN, false, 8);
+            assert(st.row == list.first);  // round to the first row
+            menuKey(st, K_UP, true, 8);
+            assert(st.row == list.first);  // a held key stops at the end
+            menuKey(st, K_UP, false, 8);
+            assert(st.row == (list.undo ? static_cast<int>(R_UNDO) : list.first + list.n - 1));
+        }
+        menuKey(st, K_NEXT, false, 8);
+    }
+    assert(st.tab == TAB_PROFILE && st.row == R_WHO && seen.size() == ROWS + 1);  // Undo is on two pages
+    for (int row = 0; row < ROWS; row++) assert(std::count(seen.begin(), seen.end(), row) == (row == R_UNDO ? 2 : 1));
+    menuKey(st, K_PREV, false, 8);
+    assert(st.tab == TAB_ABOUT);
+    assert(keyName(VK_F12) == "F12" && keyName('K') == "K" && keyName(0).empty() && keyName(VK_HOME) == "home" && keyName(0xC0) == "0xC0" && padName(0x0240) == "rb + ls" && padName(0).empty());
+    for (const char* k : {"F12", "K", "home", "0xC0"}) assert(keyName(keyOf(k, 1)) == k);
+    assert(tabs::rangeOf(kProfile, 0) == "\xE2\x88\x92" "100 to \xE2\x88\x92" "71" && tabs::rangeOf(kProfile, 3) == "\xE2\x88\x92" "10 to 10" && tabs::rangeOf(g_relScale, 1) == "21 to 60");
 }
 
 // Every level, position and size, at five window sizes: no text over another one, nothing out of the window.
@@ -306,7 +411,83 @@ static void testLayout() {
     }
 }
 
+// Every page of the menu with tabs, in each font, with the longest texts.
+static void testTabs() {
+    const int sizes[][2] = {{1920, 1080}, {3840, 2160}, {3440, 1440}, {1280, 720}, {1280, 1024}, {1920, 1200}};
+    const char* const status[] = {"", "Nothing changed. More than one saves folder is in use. Write yours after \"saves=\" in HudMeters.ini.",
+                                  "The lock waits. Save the game by hand first. That save shows the mod which saves to copy.", "Changed. Your saves were copied first: backup 2026-12-19 10-20-30."};
+    for (int fonts = 0; fonts < 3; fonts++) {
+        useFonts(fonts);
+        for (const auto& z : sizes) {
+            g_w = static_cast<float>(z[0]), g_h = static_cast<float>(z[1]);
+            for (int tab = 0; tab < TABS; tab++)
+                for (int i = 0; i <= LEVELS + 1; i++) {
+                    State s = sample(endScore(kProfile, i), endScore(kProfile, i), endScore(g_relScale, i));
+                    s.open = s.tabbed = true, s.tab = tab, s.who = i % 2, s.pad = i % 2 != 0;
+                    s.row = tab == TAB_ABOUT ? static_cast<int>(ROWS) : rowsOf(tab).first + i % rowsOf(tab).n;
+                    s.set.characters = 1, s.set.position = i % CORNERS, s.set.size = i % SIZES, s.status = status[i % 4];
+                    s.now.warning[JASON] = i == 4 ? 3 : i % 3, s.now.locked = i == 2, s.ok = i != 3;
+                    s.set.lock[JASON] = s.set.lock[LUCIA] = s.set.lock[REL] = i % 2;
+                    for (Meter& m : s.meter) m.delta = -10.5f, m.until = 99999;
+                    drawTabs(s, kAfter);
+                    checkLayout();
+                }
+        }
+    }
+    // The cards: one below the other, also below a card of another mod, and each goes away.
+    for (const auto& z : sizes) {
+        useFonts(2);
+        g_w = static_cast<float>(z[0]), g_h = static_cast<float>(z[1]);
+        tabs::g_cards.clear(), tabs::g_cardsAt = 0;
+        for (auto& p : tabs::g_noPlaces) p = {};
+        tabs::g_noPlaces[3] = {50000, 900, 100, 0};  // of another mod
+        tabs::say("HUD Meters on", false);
+        tabs::say(std::string("HUD Meters: ") + status[1], true);
+        for (Ms t = 1000; t <= 2000; t += 100) g_texts.clear(), g_rects.clear(), tabs::drawCards(t);
+        assert(tabs::g_cards.size() == 2 && g_texts.size() >= 4 && tabs::g_cards[0].y * tabs::g_k >= 134 && tabs::g_cards[1].y > tabs::g_cards[0].y + 60);
+        checkLayout();
+        for (Ms t = 5000; t <= 6000; t += 100) tabs::drawCards(t);  // the first one went away, the long one is still there and moved up
+        assert(tabs::g_cards.size() == 1 && tabs::g_cards[0].warn && std::fabs(tabs::g_cards[0].y * tabs::g_k - 140 + 40 - 40 * tabs::g_k) < 1);
+        tabs::drawCards(20000);
+        assert(tabs::g_cards.empty());
+        g_texts.clear(), g_rects.clear();
+    }
+    // The widths that the mod takes for the font of Windows when ViceHook cannot measure it.
+    g_w = 1920, g_h = 1080;
+    for (const char* t : {"RELATIONSHIP", "HUD METERS", "RELATIONSHIP + CRIMINAL PROFILE", "CURRENT CHARACTER", "BACKSPACE"}) {
+        const float ratio = mockWidthFont(t, 0.03f, tabs::kOther) / mockWidth(t, 0.03f) / tabs::kOtherWidth;
+        if (ratio < 0.96f || ratio > 1.04f) printf("width of \"%s\": %.3f\n", t, ratio), fflush(stdout);
+        assert(ratio > 0.94f && ratio < 1.06f);
+    }
+}
+
 static void mockups(const fs::path& dir) {
+    useFonts(2);
+    State n = sample(-50, -50.6f, 85);
+    n.now.v[JASON] = -47, n.meter[JASON].value = n.meter[JASON].from = -47;
+    n.open = n.tabbed = true, n.row = R_PROFILE;
+    picture(dir / L"9-tab-profile.png", 1920, 1080, [&] { drawTabs(n, kAfter); });
+    picture(dir / L"15-cards.png", 1920, 1080, [&] {
+        for (auto& p : tabs::g_noPlaces) p = {};
+        tabs::g_cards.clear(), tabs::g_cardsAt = 0;
+        tabs::say("HUD Meters on", false);
+        tabs::say("HUD Meters: The lock waits. Save the game by hand first. That save shows the mod which saves to copy.", true);
+        auto target = g_rt;
+        g_rt = nullptr, tabs::drawCards(1000), g_rt = target;
+        tabs::drawCards(2000);
+        tabs::g_cards.clear();
+    });
+    useFonts(0);
+    picture(dir / L"14-tab-profile-windows-font.png", 1920, 1080, [&] { drawTabs(n, kAfter); });
+    useFonts(2);
+    n.tab = TAB_METERS, n.row = R_SIZE, n.set.size = 2, n.set.relationship = ON;
+    picture(dir / L"11-tab-meters.png", 1920, 1080, [&] { drawTabs(n, kAfter); });
+    n.tab = TAB_ABOUT, n.row = ROWS;
+    picture(dir / L"12-tab-about.png", 1920, 1080, [&] { drawTabs(n, kAfter); });
+    n.tab = TAB_REL, n.row = R_REL, n.status = "Nothing changed. Save the game by hand first. That save shows the mod which saves to copy.";
+    picture(dir / L"13-tab-warning.png", 1920, 1080, [&] { drawTabs(n, kAfter); });
+    n.now.v[REL] = 90, n.meter[REL].value = n.meter[REL].from = 90, n.row = R_REL_LOCK, n.set.lock[REL] = 1, n.status.clear();
+    picture(dir / L"10-tab-relationship.png", 1920, 1080, [&] { drawTabs(n, kAfter); });
     State s = sample(-41.5f, -43.2f, 95);
     change(s, JASON, 3), change(s, REL, -5);
     picture(dir / L"1-meters-dynamic.png", 1920, 1080, [&] { drawMeters(s, kAfter); });
@@ -351,10 +532,11 @@ int wmain(int argc, wchar_t** argv) {
     assert(SUCCEEDED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &g_d2d)));
     assert(SUCCEEDED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(&g_dw))));
     assert(SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&g_wic))));
-    vhRect = mockRect, vhText = mockText, vhImage = mockImage;
+    vhRect = mockRect, vhText = mockText, vhImage = mockImage, vhPoly = mockPoly, vhTextFont = mockTextFont;
+    loadFonts("fonts");
     testPure();
-    testLayout();
-    if (argc > 2) loadPictures(argv[2]), testLayout();  // once more with the icons
+    testLayout(), testTabs();
+    if (argc > 2) loadPictures(argv[2]), testLayout(), testTabs();  // once more with the icons
     if (argc > 1) fs::create_directories(argv[1]), mockups(argv[1]);
     puts("self-check passed");
     return 0;

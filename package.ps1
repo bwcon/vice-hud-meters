@@ -14,7 +14,7 @@ $readme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'README.md')) -replace
 [IO.File]::WriteAllText((Join-Path $stage 'HudMeters\README.md'), $readme)
 New-Item -ItemType Directory (Join-Path $stage 'HudMeters\tools') | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'tools\get_icons.py') (Join-Path $stage 'HudMeters\tools')  # never build\icons: they are pictures of the game
-Copy-Item (Join-Path $PSScriptRoot 'icons-default') (Join-Path $stage 'HudMeters') -Recurse
+Copy-Item (Join-Path $PSScriptRoot 'icons-default'), (Join-Path $PSScriptRoot 'fonts') (Join-Path $stage 'HudMeters') -Recurse
 Copy-Item (Join-Path $PSScriptRoot 'docs\SCORES.md') (Join-Path $stage 'HudMeters\docs')
 Copy-Item (Join-Path $PSScriptRoot 'docs\LICENSE-*.txt') (Join-Path $stage 'HudMeters\docs')
 # Not Compress-Archive: PowerShell 5 writes \ in the paths, and Linux tools read them wrong.
