@@ -8,7 +8,7 @@
 
 **See and control your relationship and your criminal profile in Vice City.** The game hides these two scores. HUD Meters shows them live on your screen, and a small menu raises, lowers and locks them.
 
-**[⬇ Download](https://github.com/bwcon/vice-hud-meters/releases/latest)** · **[▶ Watch the trailer (37 seconds)](https://bwcon.github.io/vice-hud-meters/)** · press **F12** (or **RB + left stick click**) in the game
+**[⬇ Download](https://github.com/bwcon/vice-hud-meters/releases/latest)** · **[▶ Watch the trailer (42 seconds)](https://bwcon.github.io/vice-hud-meters/)** · press **F12** (or **RB + left stick click**) in the game
 
 🌴 **[Check out my other mods here](https://bwcon.github.io/vcmods/)**
 
