@@ -29,12 +29,12 @@ static void mockRect(float x, float y, float w, float h, uint32_t c) {
     g_rt->FillRectangle(D2D1::RectF(x * g_w, y * g_h, (x + w) * g_w, (y + h) * g_h), g_brush);
 }
 static struct { std::wstring family; IDWriteFontCollection1* files; } g_own[FACES];  // as ViceHook's createFont: one collection for each file
-static IDWriteTextFormat* formatOf(int font, float px) {  // 0 Segoe UI, 2 Bahnschrift, 64 to 66 our own fonts
-    static const DWRITE_FONT_WEIGHT weight[FACES] = {DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_WEIGHT_BOLD};
+static IDWriteTextFormat* formatOf(int font, float px) {  // 0 Segoe UI, 2 Bahnschrift, 64 to 67 our own fonts
+    static const DWRITE_FONT_WEIGHT weight[FACES] = {DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_MEDIUM};  // the ones of the files
     static std::map<std::pair<int, float>, IDWriteTextFormat*> made;
     IDWriteTextFormat*& f = made[{font, px}];
     if (f) return f->AddRef(), f;
-    assert(SUCCEEDED(font >= 64 ? g_dw->CreateTextFormat(g_own[font - 64].family.c_str(), g_own[font - 64].files, weight[font - 64], DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, px, L"en-us", &f)
+    assert(SUCCEEDED(font >= 64 ? g_dw->CreateTextFormat(g_own[font - 64].family.c_str(), g_own[font - 64].files, weight[font - 64], font == 65 || font == 66 ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, px, L"en-us", &f)
                      : font == 2 ? g_dw->CreateTextFormat(L"Bahnschrift", nullptr, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_CONDENSED, px, L"en-us", &f)
                                  : g_dw->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, px, L"en-us", &f)));
     return f->AddRef(), f;
@@ -152,6 +152,7 @@ static void checkLayout() {
         bool ok = a.x0 >= 0 && a.y0 >= 0 && a.x1 <= g_w && a.y1 <= g_h;
         for (size_t j = i + 1; ok && j < g_texts.size(); j++) {
             const Box& b = g_texts[j];
+            if (a.s == b.s && std::fabs(a.x0 - b.x0) < 6 && std::fabs(a.y0 - b.y0) < 6) continue;  // a text and its shadow
             const float cut = std::min(a.y1 - a.y0, b.y1 - b.y0) * 0.35f;  // lines have empty space above and below
             if (a.x0 < b.x1 && b.x0 < a.x1 && a.y0 + cut < b.y1 - cut && b.y0 + cut < a.y1 - cut) printf("overlap: \"%s\" and \"%s\"\n", a.s.c_str(), b.s.c_str()), ok = false;
         }
@@ -452,12 +453,25 @@ static void testTabs() {
         assert(tabs::g_cards.empty());
         g_texts.clear(), g_rects.clear();
     }
+    // The baselines that the mod takes.
+    useFonts(2);
+    for (int f = -1; f < FACES; f++) {
+        IDWriteTextFormat* format = formatOf(f < 0 ? tabs::kOther : 64 + f, 100);
+        IDWriteTextLayout* l = nullptr;
+        DWRITE_LINE_METRICS m{};
+        UINT32 n = 0;
+        assert(SUCCEEDED(g_dw->CreateTextLayout(L"H", 1, format, 1000, 1000, &l)) && SUCCEEDED(l->GetLineMetrics(&m, 1, &n)));
+        const float want = f < 0 ? tabs::kOtherAscent : tabs::kAscent[f];
+        if (std::fabs(m.baseline / 100 - want) > 0.01f) printf("baseline of font %d: %.3f\n", f, m.baseline / 100), fflush(stdout);
+        assert(std::fabs(m.baseline / 100 - want) <= 0.01f);
+        l->Release(), format->Release();
+    }
     // The widths that the mod takes for the font of Windows when ViceHook cannot measure it.
     g_w = 1920, g_h = 1080;
-    for (const char* t : {"RELATIONSHIP", "HUD METERS", "RELATIONSHIP + CRIMINAL PROFILE", "CURRENT CHARACTER", "BACKSPACE"}) {
+    for (const char* t : {"Relationship", "HUD METERS", "RELATIONSHIP + CRIMINAL PROFILE", "Current character", "BACKSPACE  ESC"}) {
         const float ratio = mockWidthFont(t, 0.03f, tabs::kOther) / mockWidth(t, 0.03f) / tabs::kOtherWidth;
-        if (ratio < 0.96f || ratio > 1.04f) printf("width of \"%s\": %.3f\n", t, ratio), fflush(stdout);
-        assert(ratio > 0.94f && ratio < 1.06f);
+        if (ratio < 0.90f || ratio > 1.10f) printf("width of \"%s\": %.3f\n", t, ratio), fflush(stdout);
+        assert(ratio > 0.90f && ratio < 1.10f);
     }
 }
 

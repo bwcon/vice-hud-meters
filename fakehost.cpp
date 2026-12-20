@@ -82,7 +82,7 @@ static void step(int n) {
         case 2: expect(g_shown.find("HUD Meters on") != std::string::npos && g_said.empty(), "the message is a card in the look of the menu"); break;
         case 4: save("NewRunner"); g_polys = 0; break;
         case 5: break;
-        case 6: expect(!g_polys && !g_texts, "the card goes away"); tap(VK_F12); break;
+        case 6: expect(!g_polys && !g_texts && !g_big, "the card goes away"); tap(VK_F12); break;
         case 7: expect(g_polys > 20 && g_big > 20, "F12 opens the menu with tabs, in our own font"); expect(!g_measured, "an open menu measures no text again"); expect(g_block == 7 && g_disabled == 15, "the game does not get the keys, the mouse buttons, LB and RB"); tap(VK_RIGHT); tap('E'); tap(VK_DOWN); tap(VK_LEFT); break;
         case 8: expect(g_profileWrites == 1 && g_profile[0] == -47, "Profile: one point up"); expect(g_relWrites == 1 && g_rel == 61 && g_state == 2, "E, Relationship: jump to a level"); tap('Q'); g_pad = 0x0200; break;
         case 9: g_pad = 0; break;  // RB goes up: Relationship again

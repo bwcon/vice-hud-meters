@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 (2026-12-20)
+
+- The menu has a new shape of its own: leaning cards for the pages at the left, a window for the rows and a window for the details. The other mods of this author get the same shape, each in its own colors. Pages, rows and keys stay the same.
+- The messages have the new look too.
+- New fonts: Goldman and Chakra Petch.
+- Original menu design (version 1.1.3): DeraFPV, the creator of LeonidaFPV. Thank you!
+
 ## 1.1.3 (2026-12-19)
 
 - A new menu with four pages: Criminal, Relationship, Options and About. LB and RB, or Q and E, go to another page. Esc also closes the menu. All other keys stay the same. The menu design is by DeraFPV, the creator of LeonidaFPV.

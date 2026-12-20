@@ -24,7 +24,7 @@
 
 namespace fs = std::filesystem;
 using Ms = unsigned long long;
-static const char* const kVersion = "1.1.3";
+static const char* const kVersion = "1.2.0";
 
 // ---- Levels --------------------------------------------------------------------------------------
 
@@ -327,7 +327,7 @@ struct Edit {
 struct Motion {  // the slides in the menu with tabs
     Ms at = 0;
     int tab = -1;
-    float open = 0, page = 1, sel = -1, tabX = 0, tabW = 0, knob[8] = {};
+    float open = 0, page = 1, sel = -1, tabAt = -1, knob[8] = {};
 };
 struct State {
     bool ok = false;           // a story is loaded and the scores are readable

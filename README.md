@@ -8,7 +8,7 @@
 
 **See and control your relationship and your criminal profile in Vice City.** The game hides these two scores. HUD Meters shows them live on your screen, and a small menu raises, lowers and locks them.
 
-**[⬇ Download](https://github.com/bwcon/vice-hud-meters/releases/latest)** · **[▶ Watch the trailer (42 seconds)](https://bwcon.github.io/vice-hud-meters/)** · press **F12** (or **RB + left stick click**) in the game
+**[⬇ Download](https://github.com/bwcon/vice-hud-meters/releases/latest)** · **[▶ Watch the trailer (44 seconds)](https://bwcon.github.io/vice-hud-meters/)** · press **F12** (or **RB + left stick click**) in the game
 
 🌴 **[Check out my other mods here](https://bwcon.github.io/vcmods/)**
 
@@ -204,7 +204,7 @@ Run `build.cmd` with the Visual Studio 2022 Build Tools. It builds the plugin, c
 - [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich runs the mod.
 - [karma-control](https://github.com/fartcannon420/karma-control) by fartcannon420 found the limits and the names of the criminal profile levels.
 - [vi-natives](https://github.com/ragetools/vi-natives) has the names of the game functions.
-- **Menu design:** DeraFPV (Chidera Okonkwo), the creator of [LeonidaFPV](https://github.com/0x-denzel/LeonidaFPV). The menu of this mod uses that design, with other colors. Thank you!
-- [Saira Condensed](https://github.com/Omnibus-Type/Saira) by Omnibus-Type is the font of the menu.
+- **Original menu design:** DeraFPV (Chidera Okonkwo), the creator of [LeonidaFPV](https://github.com/0x-denzel/LeonidaFPV). The menu of version 1.1.3 used that design, with other colors. From 1.2.0, the menu has its own shape. Thank you!
+- The fonts of the menu are [Goldman](https://github.com/magictype/goldman) by the Goldman Project Authors, slanted for this menu, and [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) by the Chakra Petch Project Authors.
 
 GPL-3.0, see [LICENSE](LICENSE). Details: [THIRD_PARTY.md](THIRD_PARTY.md). Changes: [CHANGELOG.md](CHANGELOG.md). For the story mode only. The mod contains no game files, and it is not connected to the makers of the game.

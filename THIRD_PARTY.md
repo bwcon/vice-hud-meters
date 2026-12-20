@@ -20,11 +20,16 @@
 
 ## LeonidaFPV and Vice City FPV
 
-- https://github.com/0x-denzel/LeonidaFPV, by DeraFPV (Chidera Okonkwo), GPL-3.0. The look and the sizes of the menu with tabs (`menu.inc`) come from its menu, through Vice City FPV, this author's own mod (GPL-3.0). The colors are changed.
+- https://github.com/0x-denzel/LeonidaFPV, by DeraFPV (Chidera Okonkwo), GPL-3.0. Original menu design: the look and the sizes of the menu in version 1.1.3 came from its menu, through Vice City FPV, this author's own mod (GPL-3.0). From 1.2.0, the menu (`menu.inc`) has its own shape.
 
-## Saira Condensed
+## Goldman
 
-- https://github.com/Omnibus-Type/Saira, Copyright 2020 The Saira Project Authors. SIL Open Font License 1.1, full text in `fonts/OFL.txt`. The three files in `fonts` are unchanged.
+- https://github.com/magictype/goldman, Copyright 2018 The Goldman Project Authors. SIL Open Font License 1.1, full text in `fonts/OFL-goldman.txt`.
+- `fonts/GoldmanSlanted-Bold.ttf` is a changed version of Goldman Bold, with the name Goldman Slanted: 10 degrees of slant and a wider space.
+
+## Chakra Petch
+
+- https://github.com/m4rc1e/Chakra-Petch, Copyright 2018 The Chakra Petch Project Authors. SIL Open Font License 1.1, full text in `fonts/OFL-chakrapetch.txt`. The three files in `fonts` are unchanged.
 
 ## Mission Replay
 

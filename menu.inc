@@ -1,67 +1,62 @@
-// The menu with tabs. Its look and its sizes come from the menu of Vice City FPV, which took them from LeonidaFPV by
-// DeraFPV (GPL-3.0, github.com/0x-denzel/LeonidaFPV). It needs the drawing functions of ViceHook 0.11. Without them, the
-// plain menu in HudMeters.cpp stays. Both use the same rows and the same menuKey.
+// The menu with tabs, in the look "Slipstream" that all mods of this author share: leaning cards and two leaning windows.
+// Each mod has its own colors. It needs the drawing functions of ViceHook 0.11. Without them, the plain menu in
+// HudMeters.cpp stays. Both use the same rows and the same menuKey.
 
 static void (*vhPoly)(const float*, int, uint32_t);
 static void (*vhTextFont)(const char*, float, float, float, uint32_t, int, int);
 static float (*vhWidth)(const char*, float);           // only in the font of vhText
 static float (*vhWidthFont)(const char*, float, int);  // ViceHook 0.15
-enum Face { MEDIUM, SEMIBOLD, BOLD, FACES };
-static const char* const kFontFile[FACES] = {"SairaCondensed-Medium.ttf", "SairaCondensed-SemiBold.ttf", "SairaCondensed-Bold.ttf"};
-static int g_font[FACES] = {-1, -1, -1};  // our own fonts (ViceHook 0.15), or -1: a font of Windows
+enum Face { HEAD, BOLD, SLIM, PLAIN, FACES };  // the title and the headings; tabs and rows; values; long texts
+static const char* const kFontFile[FACES] = {"GoldmanSlanted-Bold.ttf", "ChakraPetch-BoldItalic.ttf", "ChakraPetch-MediumItalic.ttf", "ChakraPetch-Medium.ttf"};
+static int g_font[FACES] = {-1, -1, -1, -1};  // our own fonts (ViceHook 0.15), or -1: a font of Windows
 
 namespace tabs {
 
-constexpr uint32_t kRose = 0xFF3D8BFF, kPurple = 0xAA5DD4FF, kTeal = 0x4FD1C5FF, kGlass = 0x1C161EFF, kRowGlass = 0x141016FF, kAmber = 0xFFB020FF;
-constexpr float kX = 240, kW = 1440, kPanelY = 302, kPanelH = 620, kLeft = kX + 52, kLeftW = 580, kPaneX = kX + 729, kPaneW = 655, kRow = 52, kStep = 58;
-static const char* const kTabs[TABS] = {"CRIMINAL", "RELATIONSHIP", "OPTIONS", "ABOUT"};
+// The colors of this mod.
+constexpr uint32_t kG[3] = {0xFF3D8BFF, 0xD44CB0FF, 0xAA5DD4FF}, kPan[2] = {0x3A1B49FF, 0x1C0E29FF}, kAcc = 0xFFA6D0FF, kInk = 0x1C0E29FF, kAmber = 0xFFB020FF;
+// The left window has the rows, the right one the details.
+constexpr float kLean = 0.14f, kTabX = 150, kTabW = 210, kTabStep = 68, kTop = 232, kHigh = 640, kLeft = 372, kLeftW = 590, kRight = 974, kRightW = 690;
+constexpr float kRowX = kLeft + 26, kRowW = kLeftW - 52, kRow = 58, kStep = 64, kRowEnd = kRowX + kRowW - 16, kIn = kRight + 40, kOut = kRight + kRightW - 40;
+static const char* const kTabs[TABS] = {"Criminal", "Relationship", "Options", "About"};
 
-// The page is 1920 x 1080 points in the middle of the window. A window narrower than 16:9 gets a smaller page.
+// The page is 1920 x 1080 points in the middle of the window. Its parts go from 226 to 1766, so a narrow window gets a
+// smaller page. Everything leans: higher on the page is further to the right. At y 960 there is no shift.
 static float g_k = 1, g_x, g_y;
 static float X(float x) { return g_x + x * g_k; }
 static float Y(float y) { return g_y + y * g_k; }
+static float lean(float x, float y) { return x + kLean * (960 - y); }
 static uint32_t white(float a) { return alpha(kWhite, a); }
-static void box(float x, float y, float w, float h, uint32_t c) { rect(X(x), Y(y), w * g_k, h * g_k, c); }
+static uint32_t theme(float t) { return t < 0.5f ? blend(kG[0], kG[1], t * 2) : blend(kG[1], kG[2], t * 2 - 1); }
+static void flat(float x, float y, float w, float h, uint32_t c) { rect(X(x), Y(y), w * g_k, h * g_k, c); }  // a box that does not lean
 
-enum Side { ALL, ONLY_LEFT, ONLY_RIGHT, ONLY_TOP, NOT_TOP_LEFT };
-// The corners of a rounded box, in parts of the window. The straight sides are on whole pixels.
-static std::vector<float> outline(float x, float y, float w, float h, float r, Side side, int steps = 7) {
-    const float k = g_h / 1080, x0 = std::round(X(x) * k), y0 = std::round(Y(y) * k), x1 = std::max(x0 + 1, std::round(X(x + w) * k)), y1 = std::max(y0 + 1, std::round(Y(y + h) * k));
-    r = std::min({r * g_k * k, (x1 - x0) / (side == ONLY_LEFT || side == ONLY_RIGHT ? 1 : 2), (y1 - y0) / 2});
-    const bool round[4] = {side != ONLY_RIGHT && side != NOT_TOP_LEFT, side != ONLY_LEFT, side != ONLY_LEFT && side != ONLY_TOP, side != ONLY_RIGHT && side != ONLY_TOP};
-    std::vector<float> p;
-    for (int corner = 0; corner < 4; corner++) {  // from the top left, with the clock
-        const bool left = corner == 0 || corner == 3, top = corner < 2;
-        if (!round[corner]) {
-            p.push_back((left ? x0 : x1) / g_w), p.push_back((top ? y0 : y1) / g_h);
-            continue;
-        }
-        for (int i = 0; i <= steps; i++) {
-            const float a = 3.14159265f * (1 + static_cast<float>(corner) / 2 + static_cast<float>(i) / static_cast<float>(2 * steps));
-            p.push_back(((left ? x0 + r : x1 - r) + r * std::cos(a)) / g_w), p.push_back(((top ? y0 + r : y1 - r) + r * std::sin(a)) / g_h);
-        }
-    }
-    return p;
+// A leaning piece between two pixel lines. Its sides stay on the same line for each piece of a box.
+static void piece(float x, float w, float y0, float y1, uint32_t c) {
+    const float s = g_h / 1080;
+    auto at = [&](float px, float line) { return X(lean(px, (line / s - g_y) / g_k)) * s / g_w; };
+    const float p[] = {at(x, y0), y0 / g_h, at(x + w, y0), y0 / g_h, at(x + w, y1), y1 / g_h, at(x, y1), y1 / g_h};
+    vhPoly(p, 4, fade(c));
 }
-static void poly(const std::vector<float>& p, uint32_t c) { vhPoly(p.data(), static_cast<int>(p.size() / 2), fade(c)); }
-static void pill(float x, float y, float w, float h, float r, uint32_t c, Side side = ALL) { poly(outline(x, y, w, h, r, side), c); }
-// A thin light edge: around the outside, then around the inside. With four round corners, 7 steps are too many points.
-static void ring(float x, float y, float w, float h, float r, Side side, int steps) {
-    std::vector<float> p = outline(x, y, w, h, r, side, steps), in = outline(x + 1, y + 1, w - 2, h - 2, r - 1, side, steps);
-    p.push_back(p[0]), p.push_back(p[1]);
-    p.insert(p.end(), in.begin(), in.end()), p.push_back(in[0]), p.push_back(in[1]);
-    poly(p, white(0.14f));
+static float line(float y) { return std::round(Y(y) * g_h / 1080); }  // to whole pixels, so that the pieces have no seam
+static void box(float x, float y, float w, float h, uint32_t c) { piece(x, w, line(y), std::max(line(y) + 1, line(y + h)), c); }
+// The color of the windows: from top to bottom.
+static void window(float x, float y, float w, float h) {
+    const float n = std::max(1.0f, std::min(32.0f, std::floor(h / 6)));
+    for (float i = 0; i < n; i++)
+        if (const float a = line(y + h * i / n), b = line(y + h * (i + 1) / n); b > a) piece(x, w, a, b, blend(alpha(kPan[0], 0.93f), alpha(kPan[1], 0.96f), (i + 0.5f) / n));
 }
-static void dot(float x, float y, float r, uint32_t c) { pill(x - r, y - r, 2 * r, 2 * r, r, c); }
-// The pink and purple: round ends in one color, and thin bars between them.
-static void glow(float x, float y, float w, float h, float r) {
-    const float k = g_h / 1080, x0 = std::round(X(x + r) * k), x1 = std::round(X(x + w - r) * k), y0 = std::round(Y(y) * k), y1 = std::max(y0 + 1, std::round(Y(y + h) * k));
-    pill(x, y, r, h, r, kRose, ONLY_LEFT), pill(x + w - r, y, r, h, r, kPurple, ONLY_RIGHT);
-    const float n = std::max(1.0f, std::min(96.0f, std::floor((x1 - x0) / 2)));
-    for (float i = 0; i < n; i++) {
-        const float a = std::round(x0 + (x1 - x0) * i / n), b = std::round(x0 + (x1 - x0) * (i + 1) / n);
-        if (b > a) vhRect(a / g_w, y0 / g_h, (b - a) / g_w, (y1 - y0) / g_h, fade(blend(kRose, kPurple, (i + 0.5f) / n)));
-    }
+// The gradient of the mod from left to right. Each piece goes a bit under the next one, because two soft edges side by
+// side let the background through.
+static void glow(float x, float y, float w, float h) {
+    const float n = std::max(1.0f, std::min(48.0f, std::floor(w / 8))), a = line(y), b = std::max(a + 1, line(y + h));
+    for (float i = 0; i < n; i++) piece(x + w * i / n, i + 1 < n ? w / n + 1.5f : w / n, a, b, theme((i + 0.5f) / n));
+}
+static void edge(float x, float y, float w) {  // the bright line on top of a window: too thin to need leaning ends
+    for (float i = 0; i < 48; i++) flat(lean(x, y) + w * i / 48, y, w / 48, 5, theme((i + 0.5f) / 48));
+}
+static void rule(float x, float y, float w) { flat(lean(x, y), y, w, 1.5f, white(0.16f)); }
+static void triangle(float x, float y, float way, uint32_t c) {
+    const float a = lean(x, y), p[] = {X(a) / wide(), Y(y - 8) / 1080, X(a + way * 10) / wide(), Y(y) / 1080, X(a) / wide(), Y(y + 8) / 1080};
+    vhPoly(p, 3, fade(c));
 }
 
 static std::string upper(std::string s) {
@@ -69,9 +64,14 @@ static std::string upper(std::string s) {
         if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 32);
     return s;
 }
+static std::string capital(std::string s) {
+    if (!s.empty()) s[0] = upper(s.substr(0, 1))[0];
+    return s;
+}
 // The font of Windows has no real minus sign, but it has a dash.
 constexpr int kOther = 2;  // Bahnschrift Bold Condensed
-constexpr float kOtherWidth = 0.67f;  // kOtherWidth: against the font of vhText
+constexpr float kOtherWidth = 0.70f;  // about, against the font of vhText
+constexpr float kAscent[FACES] = {0.9f, 0.992f, 0.992f, 0.992f}, kOtherAscent = 1;  // from the top of a text to its baseline
 static std::string forFont(std::string s, Face f) {
     if (g_font[f] < 0)
         for (size_t at; (at = s.find("\xE2\x88\x92")) != std::string::npos;) s.replace(at, 3, "\xE2\x80\x93");
@@ -92,16 +92,25 @@ static float width(Face f, float size, const std::string& s) {  // in points of 
     if (w > 0) known[key] = w;  // 0: ViceHook has no window of the game yet
     return w * wide() / g_k;
 }
-// MID: the middle of the capitals. MOST: a longer text gets smaller letters. Returns the width.
-static float write(Face f, float x, float mid, float size, uint32_t c, const std::string& s, Align align = LEFT, float most = 0) {
+// Y is the baseline. MOST: a longer text gets smaller letters, down to 75 %, and then it ends with "...". Returns the width.
+static float put(Face f, float x, float y, float size, uint32_t c, std::string s, Align align = LEFT, float most = 0) {
     float w = width(f, size, s);
-    if (most > 0 && w > most) size *= most / w, w = most;
+    if (most > 0 && w > most) {
+        size *= std::max(0.75f, most / w), w = width(f, size, s);
+        if (w > most * 1.03f) {
+            do {
+                while (!s.empty() && (s.back() & 0xC0) == 0x80) s.pop_back();  // all bytes of the last letter
+                if (!s.empty()) s.pop_back();
+            } while (!s.empty() && width(f, size, s + "...") > most);
+            s += "...", w = width(f, size, s);
+        }
+    }
     if (s.empty()) return 0;
     const bool own = g_font[f] >= 0;
-    const float em = size * g_k, top = Y(mid) - em * (own ? 0.787f : 0.64f);
-    vhTextFont(forFont(s, f).c_str(), X(x) / wide(), top / 1080, em / 1080, fade(c), align, own ? g_font[f] : kOther);
+    vhTextFont(forFont(s, f).c_str(), X(x) / wide(), (Y(y) - size * g_k * (own ? kAscent[f] : kOtherAscent)) / 1080, size * g_k / 1080, fade(c), align, own ? g_font[f] : kOther);
     return w;
 }
+static float write(Face f, float x, float y, float size, uint32_t c, const std::string& s, Align align = LEFT, float most = 0) { return put(f, lean(x, y), y, size, c, s, align, most); }
 static std::vector<std::string> lines(Face f, float size, float most, const std::string& s) {
     std::vector<std::string> out;
     std::string line;
@@ -114,12 +123,6 @@ static std::vector<std::string> lines(Face f, float size, float most, const std:
     }
     if (!line.empty()) out.push_back(line);
     return out;
-}
-static void chevron(float x, float mid, float way, uint32_t c) {
-    const float d = 3 * way, t = 1.9f;  // one shape: no darker point where two lines meet
-    float p[] = {x - d - t, mid - 7, x - d + t, mid - 7, x + d + t, mid, x - d + t, mid + 7, x - d - t, mid + 7, x + d - t, mid};
-    for (int i = 0; i < 12; i += 2) p[i] = X(p[i]) / wide(), p[i + 1] = Y(p[i + 1]) / 1080;
-    vhPoly(p, 6, fade(c));
 }
 
 // ---- The rows ------------------------------------------------------------------------------------
@@ -153,37 +156,38 @@ static bool deadRow(const State& s, int row) {
     return (which >= 0 || row == R_UNDO) && (!s.ok || (which >= 0 && frozen(s.now, which)));
 }
 static void drawRow(const State& s, int row, float y, bool on, float knob) {
-    const float mid = y + kRow / 2, right = kLeft + kLeftW - 22;
+    const float base = y + kRow / 2 + 27 * 0.36f, mid = y + kRow / 2;
     const bool dead = deadRow(s, row);
-    float left = right;  // where the label must end
+    const uint32_t c = on ? kWhite : kAcc;
+    float used = 0;  // by the value
     if (dead) {
-        if (s.ok && sliderRow(row)) left -= write(SEMIBOLD, right, mid, 26, white(0.62f), row == R_REL ? "LOCKED BY THE STORY" : "IRREDEEMABLE", RIGHT);
+        if (s.ok && sliderRow(row)) used = write(SLIM, kRowEnd + 8, base, 26, white(on ? 0.9f : 0.62f), row == R_REL ? "Locked by the story" : "Irredeemable", RIGHT, 270);
     } else if (const int* is = toggleOf(s, row)) {
-        left = right - 58;
-        pill(left, mid - 16, 58, 32, 16, on ? *is ? kWhite : 0x00000038 : *is ? kTeal : white(0.18f));
-        dot(left + 16 + knob * 26, mid, 12, on && *is ? kRose : kWhite);
+        used = 120;
+        for (int i = 0; i < 2; i++) {
+            const bool here = i == *is;
+            const float x = kRowEnd - 112 + static_cast<float>(i) * 62;
+            box(x, y + 10, 59, kRow - 20, !here ? 0x00000066 : i ? c : white(0.4f));
+            write(BOLD, x + 29.5f, mid + 7, 19, !here ? white(0.6f) : i ? kInk : kWhite, i ? "ON" : "OFF", CENTER);
+        }
     } else if (sliderRow(row)) {
-        const float w = 150;
-        left = right - 104 - w;
-        pill(left, mid - 3, w, 6, 3, white(on ? 0.35f : 0.18f));
-        if (knob > 0.04f && on) pill(left, mid - 3, w * knob, 6, 3, kWhite);
-        else if (knob > 0.04f) glow(left, mid - 3, w * knob, 6, 3);
-        dot(left + w * knob, mid, 9, kWhite);
-        write(SEMIBOLD, right, mid, 26, kWhite, rowValue(s, row), RIGHT, 84);
+        used = 240;
+        for (float i = 0; i < 12; i++) box(kRowEnd - 238 + i * 13.5f, y + 13, 9, kRow - 26, i < std::round(knob * 12) ? c : white(0.22f));
+        write(BOLD, kRowEnd + 8, base, 27, kWhite, rowValue(s, row), RIGHT, 74);
     } else if (row != R_UNDO) {
-        const uint32_t c = white(on ? 1 : 0.62f);
-        chevron(right - 4, mid, 1, c), left -= 20;
-        left -= write(SEMIBOLD, left, mid, 26, c, upper(rowValue(s, row)), RIGHT, 300);
-        chevron(left - 14, mid, -1, c), left -= 20;
+        used = write(SLIM, kRowEnd - 11, base, 26, c, capital(rowValue(s, row)), RIGHT, 270);
+        triangle(kRowEnd, mid, 1, c), triangle(kRowEnd - 24 - used, mid, -1, c);
     }
-    write(SEMIBOLD, kLeft + 22, mid, 28, white(dead ? 0.4f : 1), upper(kLabels[row]), LEFT, left - 18 - (kLeft + 22));
+    write(BOLD, kRowX + 12, base, 27, white(dead ? on ? 0.7f : 0.45f : 1), kLabels[row], LEFT, kRowW - 60 - used);
 }
 
-// ---- The right side ------------------------------------------------------------------------------
+// ---- The right window ----------------------------------------------------------------------------
 
+constexpr float kShow = 588, kShowY = 356;  // the live meter and the small screen do not lean
+static float showX(float w, float h) { return lean(kRight + 36, kShowY + h) + kLean * h / 2 + 2 + (kShow - w) / 2; }
 static void heading(const std::string& title, const std::string& sub) {
-    write(BOLD, kPaneX, 366, 44, kWhite, upper(title), LEFT, kPaneW);
-    write(MEDIUM, kPaneX, 406, 24, white(0.62f), upper(sub), LEFT, kPaneW);
+    write(HEAD, kRight + 36, 294, 36, kWhite, upper(title), LEFT, kRightW - 90);
+    write(SLIM, kRight + 36, 328, 24, kAcc, sub, LEFT, kRightW - 90);
 }
 static std::string rangeOf(const Scale& s, int level) {
     const float lo = level ? s.start[level] + (s.above ? 1.0f : 0.0f) : s.lo, hi = level + 1 < LEVELS ? s.start[level + 1] - (s.above ? 0.0f : 1.0f) : s.hi;
@@ -194,31 +198,35 @@ static void drawScore(const State& st, int which, Ms now) {
     const Scale& s = scaleOf(which);
     const int level = which != REL && frozen(st.now, which) ? -1 : levelOf(s, st.now.v[which]);  // -1: Irredeemable, below all levels
     heading(levelName(st.now, which, st.now.v[which]), which == REL ? "Jason and Lucia" : std::string(kNames[which]) + "'s criminal profile");
-    drawMeter(st, which, X(kPaneX), Y(438), 1.6f * g_k, now);
-    write(MEDIUM, kPaneX + kPaneW, 470, 25, white(0.62f), "AT LOAD", RIGHT);
-    write(BOLD, kPaneX + kPaneW, 508, 40, kWhite, number(st.load.v[which], false), RIGHT, 72);
-    float y = 634;
-    for (int i = LEVELS - 1; i >= 0; i--, y += kStep) {
+    const float k = kShow / kMeterW, h = kMeterH * k;
+    drawMeter(st, which, X(showX(kShow, h)), Y(kShowY), k * g_k, now);
+    float y = kShowY + h + 24;
+    constexpr float step = 54;
+    for (int i = LEVELS - 1; i >= 0; i--, y += step) {
         const bool here = i == level;
-        if (here) pill(kPaneX, y, kPaneW, kRow, 9, white(0.08f)), box(kPaneX, y, 4, kRow, s.color[i]);
+        if (here) box(kRight + 24, y, kRightW - 48, step - 4, alpha(s.color[i], 0.24f)), box(kRight + 24, y, 6, step - 4, s.color[i]);
+        else if (i - 1 != level) rule(kRight + 36, y + step - 2, kRightW - 72);
+        float x = kIn;
         if (const int icon = g_icon[iconOf(which, i, 0)]; icon >= 0 && vhImage)
-            vhImage(icon, X(kPaneX + 16) / wide(), Y(y + 7) / 1080, 38 * g_k / wide(), 38 * g_k / 1080, (here ? 1 : 0.6f) * g_alpha);
-        write(SEMIBOLD, kPaneX + 71, y + kRow / 2, 27, here ? s.color[i] : white(0.62f), upper(s.name[i]));
-        write(MEDIUM, kPaneX + kPaneW - 18, y + kRow / 2, 25, white(here ? 1 : 0.62f), rangeOf(s, i), RIGHT);
+            vhImage(icon, X(lean(x, y + 25)) / wide(), Y(y + 7) / 1080, 36 * g_k / wide(), 36 * g_k / 1080, (here ? 1 : 0.6f) * g_alpha), x += 52;
+        write(BOLD, x, y + 35, 26, here ? blend(s.color[i], kWhite, 0.35f) : white(0.8f), s.name[i]);
+        write(SLIM, kOut, y + 35, 26, white(here ? 1 : 0.8f), rangeOf(s, i), RIGHT);
     }
+    write(BOLD, kIn, y + 35, 26, kAcc, "Score at load");
+    write(BOLD, kOut, y + 35, 26, kAcc, number(st.load.v[which], false), RIGHT);
 }
 // A small drawn screen with the meters at their place. The mod cannot copy the picture of the game.
 static void drawScreen(const State& st, Ms now) {
     heading("Your screen", "The meters at their place and size");
-    const float h = std::min(368.0f, kPaneW * 1080 / wide()), w = h * wide() / 1080, x = kPaneX + (kPaneW - w) / 2, y = 440 + (368 - h) / 2, k = h / 1080, ground = y + h * 0.58f;
-    for (float i = 0; i < 24; i++) box(x, y + (ground - y) * i / 24, w, (ground - y) / 24, blend(0x3A2346FF, 0x8A3F63FF, i / 23));
-    box(x, ground, w, y + h - ground, 0x1A151FFF);
+    const float h = std::min(430.0f, kShow * 1080 / wide()), w = h * wide() / 1080, x = showX(w, h), y = kShowY, k = h / 1080, ground = y + h * 0.58f;
+    for (float i = 0; i < 24; i++) flat(x, y + (ground - y) * i / 24, w, (ground - y) / 24, blend(0x3A2346FF, 0x8A3F63FF, i / 23));
+    flat(x, ground, w, y + h - ground, 0x1A151FFF);
     float left = x;
     for (const float tall : {60.0f, 95.0f, 48.0f, 120.0f, 76.0f, 140.0f, 64.0f, 104.0f, 52.0f, 88.0f, 130.0f, 70.0f, 98.0f}) {  // a city
         const float t = tall * 0.8f * h / 368;
-        box(left, ground - t, w / 13 - 5, t, 0x18111EC0), left += w / 13;
+        flat(left, ground - t, w / 13 - 5, t, 0x18111EC0), left += w / 13;
     }
-    box(x + w * 0.016f, y + h * 0.765f, h * 0.222f, h * 0.2f, white(0.10f));  // the map of the game
+    flat(x + w * 0.016f, y + h * 0.765f, h * 0.222f, h * 0.2f, white(0.10f));  // the map of the game
     std::vector<int> shown;
     for (int i = 0; i < SCORES; i++)
         if ((i == REL ? st.set.relationship : st.set.profile) != OFF && (i == REL || st.set.characters || i == st.now.current)) shown.push_back(i);
@@ -227,28 +235,33 @@ static void drawScreen(const State& st, Ms now) {
         Place at = blockAt(st.set.position, kMeterW * z, step * static_cast<float>(shown.size()) - kMeterGap * z, 0);
         for (const int i : shown) drawMeter(st, i, X(x + at.x * k), Y(y + at.y * k), z * k * g_k, now), at.y += step;
     }
-    write(MEDIUM, kPaneX, 846, 25, white(0.8f), shown.empty() ? "Both meters are off." : !st.ok ? "Load your story to see the meters here." : "Dynamic: only for a few seconds when the score changes.", LEFT, kPaneW);
+    const uint32_t c = alpha(kAcc, 0.5f);
+    flat(x, y, w, 2, c), flat(x, y + h - 2, w, 2, c), flat(x, y + 2, 2, h - 4, c), flat(x + w - 2, y + 2, 2, h - 4, c);
+    write(PLAIN, kRight + 36, y + h + 40, 23, white(0.87f), shown.empty() ? "Both meters are off." : !st.ok ? "Load your story to see the meters here." : "Dynamic: only for a few seconds when the score changes.", LEFT, kRightW - 80);
 }
 static void drawAbout(const State& s) {
-    write(BOLD, kLeft, 364, 38, kWhite, "CREDITS");
-    float y = 420;
-    for (const char* line : {"ViceHook by Ethan Aldrich runs the mod.", "karma-control by fartcannon420 found the profile levels.", "vi-natives has the names of the game functions.",
-                             "The look of this menu: LeonidaFPV by DeraFPV, and Vice City FPV.", "Fonts: Saira Condensed by Omnibus-Type.", "Free software, GPL-3.0."})
-        write(MEDIUM, kLeft, y, 25, white(0.8f), line, LEFT, kLeftW), y += 33;
-    heading("HUD Meters", std::string("Version ") + kVersion);
-    const std::string key = keyName(s.set.key), pad = padName(s.set.pad);
-    const std::pair<const char*, std::string> facts[] = {{"OPEN OR CLOSE THE MENU", key.empty() ? pad : pad.empty() ? key : key + ", or " + pad}, {"A DYNAMIC METER STAYS", std::to_string(s.set.seconds) + " seconds"},
-                                                         {"SAVE BACKUP", s.set.backup ? "on" : "off"}, {"BACKUPS ARE IN", "HudMeters\\backups"}};
-    write(SEMIBOLD, kPaneX, 440, 24, kRose, "By: Wozman (bwcon)");
-    y = 468;
-    for (const auto& f : facts) {
-        write(MEDIUM, kPaneX, y + 25, 25, white(0.62f), f.first);
-        write(SEMIBOLD, kPaneX + kPaneW, y + 25, 28, kWhite, upper(f.second), RIGHT, kPaneW - 280);
-        box(kPaneX, y + 49, kPaneW, 1, white(0.14f));
-        y += 50;
+    write(HEAD, kRowX + 12, 284, 31, kWhite, "CREDITS");
+    float y = 330;
+    for (const char* text : {"ViceHook by Ethan Aldrich runs the mod.", "karma-control by fartcannon420 found the profile levels.", "vi-natives has the names of the game functions.",
+                             "Original menu design: DeraFPV, the creator of LeonidaFPV. Thank you!", "Fonts: Goldman (slanted for this menu) by the Goldman Project, Chakra Petch by the Chakra Petch Project.",
+                             "Free software, GPL-3.0."}) {
+        for (const std::string& l : lines(PLAIN, 23, kRowW - 24, text)) write(PLAIN, kRowX + 12, y, 23, white(0.87f), l), y += 30;
+        rule(kRowX, y - 14, kRowW), y += 22;
     }
-    write(MEDIUM, kPaneX, 702, 25, white(0.8f), "To change the key, the seconds or the backup, open the file", LEFT, kPaneW);
-    write(MEDIUM, kPaneX, 735, 25, white(0.8f), "HudMeters\\HudMeters.ini and start the game again.", LEFT, kPaneW);
+    heading("HUD Meters", std::string("Version ") + kVersion);
+    write(BOLD, kIn, 384, 26, kAcc, "By: Wozman (bwcon)");
+    const std::string key = upper(keyName(s.set.key)), pad = upper(padName(s.set.pad));
+    const std::pair<const char*, std::string> facts[] = {{"Open or close the menu", key.empty() ? pad : pad.empty() ? key : key + ", or " + pad}, {"A dynamic meter stays", std::to_string(s.set.seconds) + " seconds"},
+                                                         {"Save backup", s.set.backup ? "On" : "Off"}, {"Backups are in", "HudMeters\\backups"}};
+    y = 406;
+    for (const auto& f : facts) {
+        const float w = write(BOLD, kIn, y + 36, 26, white(0.8f), f.first);
+        write(SLIM, kOut, y + 36, 26, kWhite, f.second, RIGHT, kOut - kIn - w - 20);
+        rule(kRight + 36, y + 52, kRightW - 72), y += 56;
+    }
+    y += 34;
+    for (const std::string& l : lines(PLAIN, 23, kRightW - 80, "To change the key, the seconds or the backup, open the file HudMeters\\HudMeters.ini and start the game again."))
+        write(PLAIN, kIn, y, 23, white(0.87f), l), y += 30;
 }
 
 // ---- The page ------------------------------------------------------------------------------------
@@ -258,39 +271,34 @@ static void glide(float& v, float to, float seconds) {  // about 130 ms to the t
     if (std::fabs(to - v) < 0.004f) v = to;
 }
 static void drawFrame(const State& s, Motion& m, float dt) {
-    const std::string version = std::string("VERSION ") + kVersion;
-    const float px = kX + write(BOLD, kX, 162, 74, kWhite, "HUD METERS") + 22;
-    const char* const kind = "RELATIONSHIP + CRIMINAL PROFILE";
-    const float wide20 = width(SEMIBOLD, 20, kind) + 22;
-    glow(px, 136, wide20, 28, 6);
-    write(SEMIBOLD, px + wide20 / 2, 150, 20, kWhite, kind, CENTER);
-    write(SEMIBOLD, px, 178, 20, white(0.85f), version);
+    const float title = width(HEAD, 48, "HUD METERS") + 80;
+    box(kTabX + 10, 128, title, 82, alpha(kPan[1], 0.75f));
+    glow(kTabX, 118, title, 82);
+    put(HEAD, lean(kTabX, 200) + 46, 178, 48, kWhite, "HUD METERS");
+    const std::string sub = std::string("RELATIONSHIP + CRIMINAL PROFILE  \xC2\xB7  ") + kVersion;
+    write(BOLD, kTabX + title + 28, 194, 21, 0x000000B0, sub), write(BOLD, kTabX + title + 26, 192, 21, kWhite, sub);  // a shadow: it stands on the game
 
-    float x[TABS + 1] = {kX + 12};
-    for (int i = 0; i < TABS; i++) x[i + 1] = x[i] + width(BOLD, 34, kTabs[i]) + 56;
-    pill(kX, 226, x[TABS] + 12 - kX, 76, 14, alpha(kGlass, 0.62f), ONLY_TOP);
-    const float w = x[s.tab + 1] - x[s.tab];
-    if (m.tabW <= 0) m.tabX = x[s.tab], m.tabW = w;
-    glide(m.tabX, x[s.tab], dt), glide(m.tabW, w, dt);
-    for (float i = 0; i < 35; i++) box(m.tabX, 226 + 2 * i, m.tabW, 2, alpha(kRose, 0.03f + 0.39f * i / 34));
-    for (float i = 0; i < 48; i++) box(m.tabX + m.tabW * i / 48, 296, m.tabW / 48, 6, blend(kRose, kPurple, 1 - std::fabs((i + 0.5f) / 24 - 1)));
-    for (int i = 0; i < TABS; i++) write(i == s.tab ? BOLD : SEMIBOLD, (x[i] + x[i + 1]) / 2, 263, 34, white(i == s.tab ? 1 : 0.88f), kTabs[i], CENTER);
+    if (m.tabAt < 0) m.tabAt = static_cast<float>(s.tab);
+    glide(m.tabAt, static_cast<float>(s.tab), dt);
+    for (int i = 0; i < TABS; i++) window(kTabX, kTop + kTabStep * static_cast<float>(i), kTabW, 56);
+    box(kTabX - 16, kTop + kTabStep * m.tabAt, kTabW + 20, 56, kAcc);
+    for (int i = 0; i < TABS; i++) {
+        const float near_ = std::max(0.0f, 1 - std::fabs(m.tabAt - static_cast<float>(i)));
+        write(BOLD, kTabX + 22 - 12 * near_, kTop + kTabStep * static_cast<float>(i) + 38, 27, blend(kWhite, kInk, near_), kTabs[i], LEFT, kTabW - 34);
+    }
 
-    pill(kX, kPanelY, kW, kPanelH, 16, alpha(kGlass, 0.84f), NOT_TOP_LEFT);
-    ring(kX, kPanelY, kW, kPanelH, 16, NOT_TOP_LEFT, 7);
-    box(kX + 680, kPanelY + 44, 1, kPanelH - 88, white(0.14f));
+    window(kLeft, kTop, kLeftW, kHigh), window(kRight, kTop, kRightW, kHigh);
+    edge(kLeft, kTop, kLeftW), edge(kRight, kTop, kRightW);
 
-    write(SEMIBOLD, kX + 6, 960, 22, white(0.72f), "HUD METERS // " + version);
+    window(kLeft, 886, kRight + kRightW - kLeft, 48);
     const bool rows = s.tab != TAB_ABOUT;
-    const struct { const char *key, *what; bool on; } hints[] = {{s.pad ? "B" : "ESC", "CLOSE", true}, {"BACKSPACE", "BACK", !s.pad}, {s.pad ? "LB RB" : "Q  E", "TABS", true}, {"<  >", "CHANGE", rows}, {s.pad ? "A" : "ENTER", "SELECT", rows}};
-    float right = kX + kW - 12;
+    const struct { const char *key, *what; bool on; } hints[] = {{s.pad ? "A" : "ENTER", "Select", rows}, {nullptr, "Change", rows}, {s.pad ? "LB  RB" : "Q  E", "Tabs", true}, {s.pad ? "B" : "BACKSPACE  ESC", "Back", true}};
+    float x = kLeft + 36;
     for (const auto& h : hints) {
         if (!h.on) continue;
-        right -= write(SEMIBOLD, right, 960, 26, kWhite, h.what, RIGHT) + 14;
-        const float key = width(SEMIBOLD, 20, h.key) + 24;
-        pill(right - key, 940, key, 40, 5, white(0.24f));
-        write(SEMIBOLD, right - key / 2, 960, 20, kWhite, h.key, CENTER);
-        right -= key + 36;
+        if (h.key) x += write(BOLD, x, 919, 21, kAcc, h.key) + 14;
+        else triangle(x + 10, 911, -1, kAcc), triangle(x + 20, 911, 1, kAcc), x += 44;
+        x += write(SLIM, x, 919, 21, kWhite, h.what) + 50;
     }
 }
 // Each frame, also for a moment after the menu closed.
@@ -299,13 +307,13 @@ static void draw(const State& s, Motion& m, Ms now) {
     const float dt = m.at ? std::min(0.1f, static_cast<float>(now - m.at) / 1000) : 0;
     m.at = now;
     glide(m.open, s.open ? 1.0f : 0.0f, dt);
-    g_k = std::min(1.0f, wide() / 1536), g_x = (wide() - 1920 * g_k) / 2, g_y = (1080 - 1080 * g_k) / 2 + (1 - m.open) * 18;
+    g_k = std::min(1.0f, wide() / 1620), g_x = (wide() - 1920 * g_k) / 2, g_y = (1080 - 1080 * g_k) / 2 + (1 - m.open) * 18;
     g_alpha = m.open;
-    rect(0, 0, wide(), 1080, 0x0E0A108C);
+    rect(0, 0, wide(), 1080, 0x00000061);
     const RowList list = rowsOf(s.tab);
     const int n = list.n + list.undo;
     auto rowAt = [&](int i) { return i < list.n ? list.first + i : static_cast<int>(R_UNDO); };
-    auto top = [](float i) { return kPanelY + 44 + i * kStep; };
+    auto top = [](float i) { return kTop + 24 + i * kStep; };
     if (m.tab != s.tab) {  // another page: nothing slides there from the old one
         m.page = m.tab < 0 ? 1.0f : 0.0f, m.sel = -1, m.tab = s.tab;
         for (int i = 0; i < n; i++) m.knob[i] = knobOf(s, rowAt(i));
@@ -313,23 +321,26 @@ static void draw(const State& s, Motion& m, Ms now) {
     glide(m.page, 1, dt);
     drawFrame(s, m, dt);
     g_alpha = m.open * m.page;
-    for (int i = 0; i < n; i++) {
-        pill(kLeft, top(static_cast<float>(i)), kLeftW, kRow, 9, alpha(kRowGlass, 0.72f));
-        if (rowAt(i) != s.row) continue;
-        if (m.sel < 0) m.sel = static_cast<float>(i);
-        glide(m.sel, static_cast<float>(i), dt);
+    int at = -1;
+    for (int i = 0; i < n; i++)
+        if (rowAt(i) == s.row) at = i;
+    if (at >= 0) {
+        if (m.sel < 0) m.sel = static_cast<float>(at);
+        glide(m.sel, static_cast<float>(at), dt);
     }
-    if (n && m.sel >= 0) glow(kLeft, top(m.sel), kLeftW, kRow, 9);
+    for (int i = 0; i + 1 < n; i++)
+        if (i != at && i + 1 != at) rule(kRowX, top(static_cast<float>(i)) + kStep - 3, kRowW);
+    if (n && m.sel >= 0) glow(kRowX - 14, top(m.sel), kRowW + 28, kRow);
     for (int i = 0; i < n; i++) {
         glide(m.knob[i], knobOf(s, rowAt(i)), dt);
-        drawRow(s, rowAt(i), top(static_cast<float>(i)), rowAt(i) == s.row, m.knob[i]);
+        drawRow(s, rowAt(i), top(static_cast<float>(i)), i == at, m.knob[i]);
     }
     if (n) {
         const bool warn = !s.status.empty() && s.status.rfind("Changed", 0);
         const std::string about = !s.status.empty() ? s.status : !s.ok && s.tab != TAB_METERS ? "Load your story first. Then the menu shows the scores." : kAbout[s.row];
-        const std::vector<std::string> l = lines(MEDIUM, 24, kLeftW, about);
-        float mid = l.size() > 2 ? 820.0f : 850.0f;
-        for (const std::string& t : l) write(MEDIUM, kLeft, mid, 24, warn ? kAmber : white(0.7f), t), mid += 30;
+        const std::vector<std::string> l = lines(PLAIN, 22, kRowW - 24, about);
+        float y = kTop + kHigh - 22 - 29 * static_cast<float>(l.size() - 1);
+        for (const std::string& t : l) write(PLAIN, kRowX + 12, y, 22, warn ? kAmber : white(0.87f), t), y += 29;
     }
     if (s.tab == TAB_PROFILE) drawScore(s, s.who, now);
     else if (s.tab == TAB_REL) drawScore(s, REL, now);
@@ -371,9 +382,9 @@ static void drawCards(Ms now) {
     g_cards.erase(std::remove_if(g_cards.begin(), g_cards.end(), [&](const Card& c) { return c.until && now >= c.until; }), g_cards.end());
     if (g_cards.empty()) return;
     g_k = std::min(1.0f, wide() / 1536), g_x = wide() - 1920 * g_k, g_y = 0;
-    if (width(SEMIBOLD, 26, "HUD") <= 0) return;  // ViceHook has no window of the game yet: the time of the card does not run
+    if (width(BOLD, 26, "HUD") <= 0) return;  // ViceHook has no window of the game yet: the time of the card does not run
     for (Card& c : g_cards) {
-        const std::vector<std::string> l = lines(SEMIBOLD, 26, kCardW - 64, c.text);
+        const std::vector<std::string> l = lines(BOLD, 26, kCardW - 64, c.text);
         const float h = 28 + kCardLine * static_cast<float>(l.size());
         if (!c.until) {
             const Ms more = c.text.size() > 40 ? (c.text.size() - 40) * 50 : 0;  // a longer text stays longer
@@ -394,12 +405,9 @@ static void drawCards(Ms now) {
         glide(c.y, y, dt);
         const float in = std::min(1.0f, static_cast<float>(now - c.since) / 250), ease = (1 - in) * (1 - in) * (1 - in), x = 1920 - 40 - kCardW + ease * 36;
         g_alpha = std::min(in, static_cast<float>(c.until - now) / 300);
-        pill(x, c.y, kCardW, h, 12, alpha(kGlass, 0.9f));
-        ring(x, c.y, kCardW, h, 12, ALL, 6);
-        if (c.warn) pill(x + 14, c.y + 12, 6, h - 24, 3, kAmber);
-        else
-            for (float i = 0; i < 16; i++) box(x + 14, c.y + 12 + (h - 24) * i / 16, 6, (h - 24) / 16, blend(kRose, kPurple, i / 15));
-        for (size_t i = 0; i < l.size(); i++) write(SEMIBOLD, x + 36, c.y + 14 + kCardLine * (static_cast<float>(i) + 0.5f), 26, kWhite, l[i]);
+        flat(x, c.y, kCardW, h, alpha(kPan[1], 0.95f));
+        for (float i = 0; i < 16; i++) flat(x, c.y + h * i / 16, 6, h / 16, c.warn ? kAmber : theme((i + 0.5f) / 16));
+        for (size_t i = 0; i < l.size(); i++) put(BOLD, x + 28, c.y + 14 + kCardLine * static_cast<float>(i) + 24, 26, kWhite, l[i]);
     }
     g_alpha = 1;
 }
