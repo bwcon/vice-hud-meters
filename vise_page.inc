@@ -27,7 +27,7 @@ struct VmExt {
 };
 
 enum VmRow { V_INFO, V_JASON, V_JASON_LEVEL, V_JASON_LOCK, V_LUCIA, V_LUCIA_LEVEL, V_LUCIA_LOCK, V_REL, V_REL_LEVEL, V_REL_LOCK, V_UNDO,
-             V_M_PROFILE, V_M_REL, V_M_WHO, V_POSITION, V_SIZE, V_FLASH, V_ROWS };
+             V_M_PROFILE, V_M_REL, V_M_WHO, V_POSITION, V_SIZE, V_FLASH, V_RULER, V_GLASS, V_ROWS };
 static const VmExt* g_vm;             // the menu that has our page now
 static VmHandle g_vmPage, g_vmRow[V_ROWS];
 static int32_t g_vmShown[V_ROWS];     // what the menu shows now
@@ -53,7 +53,7 @@ static bool viseMenuOpen() { return g_vm && g_vm->isOpen && g_vm->isOpen(); }
 static int vmScore(int row) { return (row - V_JASON) / 3; }  // for V_JASON to V_REL_LOCK: JASON, LUCIA or REL
 static int* vmSetting(int row) {
     Settings& s = g_s.set;
-    int* const all[] = {&s.profile, &s.relationship, &s.characters, &s.position, &s.size, &s.flash};
+    int* const all[] = {&s.profile, &s.relationship, &s.characters, &s.position, &s.size, &s.flash, &s.ruler, &s.glass};
     return row >= V_M_PROFILE && row < V_ROWS ? all[row - V_M_PROFILE] : nullptr;
 }
 static int32_t vmValue(int row) {
@@ -116,6 +116,8 @@ static bool vmAdd(const VmExt* e) {
     list(V_POSITION, "Position", "The place of the meters.", corners, CORNERS);
     list(V_SIZE, "Size", "The size of the meters.", sizes, SIZES);
     list(V_FLASH, "Flash on a change", "The bar flashes green or red after a change.", offOn, 2);
+    list(V_RULER, "Ruler", "The notches on the bars, one for each point.", offOn, 2);
+    list(V_GLASS, "Transparency", "How much of the game you see through the meters.", kGlass, GLASS);
     if (!ok) vmRemove();
     return ok;
 }

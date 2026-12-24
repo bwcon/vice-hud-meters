@@ -123,7 +123,7 @@ int wmain(int argc, wchar_t** argv) {
     const auto press = reinterpret_cast<int (*)(const char*, int)>(GetProcAddress(menu, "testPress"));
     auto choose = [&](const char* label, int v) { std::thread([&] { press(label, v); }).join(); };
     run(800);
-    expect(pages() == 1 && rows() == 21 && value("Relationship") == 94 && value("Jason: profile") == -47 && value("Jason: level") == 1,
+    expect(pages() == 1 && rows() == 23 && value("Relationship") == 94 && value("Jason: profile") == -47 && value("Jason: level") == 1,
            "VISE Menu has the page with the scores");
     for (int v = 93; v >= 80; v--) choose("Relationship", v), run(20);
     run(1200);

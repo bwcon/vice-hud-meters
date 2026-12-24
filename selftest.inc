@@ -29,8 +29,9 @@ static void mockRect(float x, float y, float w, float h, uint32_t c) {
     g_rt->FillRectangle(D2D1::RectF(x * g_w, y * g_h, (x + w) * g_w, (y + h) * g_h), g_brush);
 }
 static struct { std::wstring family; IDWriteFontCollection1* files; } g_own[FACES];  // as ViceHook's createFont: one collection for each file
-static IDWriteTextFormat* formatOf(int font, float px) {  // 0 Segoe UI, 2 Bahnschrift, 64 to 67 our own fonts
-    static const DWRITE_FONT_WEIGHT weight[FACES] = {DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_MEDIUM};  // the ones of the files
+static IDWriteTextFormat* formatOf(int font, float px) {  // 0 Segoe UI, 2 Bahnschrift, from 64 our own fonts
+    constexpr auto R = DWRITE_FONT_WEIGHT_REGULAR;
+    static const DWRITE_FONT_WEIGHT weight[FACES] = {DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_MEDIUM, R, R, R, DWRITE_FONT_WEIGHT_BOLD, R, R, R, R, R};  // the ones of the files
     static std::map<std::pair<int, float>, IDWriteTextFormat*> made;
     IDWriteTextFormat*& f = made[{font, px}];
     if (f) return f->AddRef(), f;
@@ -159,6 +160,8 @@ static void checkLayout() {
         if (!ok) printf("layout: \"%s\" at %.0f,%.0f to %.0f,%.0f of %.0fx%.0f\n", a.s.c_str(), a.x0, a.y0, a.x1, a.y1, g_w, g_h), fflush(stdout);
         assert(ok);
     }
+    for (const Box& r : g_rects)
+        if (r.x0 < -1 || r.y0 < -1 || r.x1 > g_w + 1 || r.y1 > g_h + 1) printf("out of the window: %.0f,%.0f to %.0f,%.0f of %.0fx%.0f\n", r.x0, r.y0, r.x1, r.y1, g_w, g_h), fflush(stdout);
     for (const Box& r : g_rects) assert(r.x0 >= -1 && r.y0 >= -1 && r.x1 <= g_w + 1 && r.y1 <= g_h + 1);
     g_texts.clear(), g_rects.clear();
 }
@@ -303,13 +306,13 @@ static void testPure() {
     Settings s = loadSettings(ini);  // makes the file; it must give the same values as no file
     const Settings d;
     assert(fs::exists(ini) && s.profile == d.profile && s.relationship == d.relationship && s.characters == d.characters && s.position == d.position);
-    assert(s.size == d.size && s.flash == d.flash && s.seconds == d.seconds && s.key == d.key && s.pad == d.pad && s.backup);
-    s.profile = ON, s.relationship = OFF, s.characters = 1, s.position = TOP_CENTER, s.size = 3, s.flash = 0, s.lock[LUCIA] = 1;
+    assert(s.size == d.size && s.flash == d.flash && s.ruler == d.ruler && s.glass == d.glass && s.arrows == d.arrows && s.seconds == d.seconds && s.key == d.key && s.pad == d.pad && s.backup);
+    s.profile = ON, s.relationship = OFF, s.characters = 1, s.position = TOP_CENTER, s.size = 3, s.flash = 0, s.ruler = 0, s.glass = 5, s.arrows = 1, s.lock[LUCIA] = 1;
     saveSettings(ini, s);
     WritePrivateProfileStringW(L"HudMeters", L"seconds", L"99", ini.c_str());
     WritePrivateProfileStringW(L"HudMeters", L"backup", L"0", ini.c_str());
     const Settings r = loadSettings(ini);
-    assert(r.profile == ON && r.relationship == OFF && r.characters == 1 && r.position == TOP_CENTER && r.size == 3 && r.flash == 0 && !r.lock[JASON] && r.lock[LUCIA] && !r.lock[REL] && r.seconds == 30 && !r.backup && r.key == VK_F12);
+    assert(r.profile == ON && r.relationship == OFF && r.characters == 1 && r.position == TOP_CENTER && r.size == 3 && r.flash == 0 && r.ruler == 0 && r.glass == 5 && r.arrows == 1 && !r.lock[JASON] && r.lock[LUCIA] && !r.lock[REL] && r.seconds == 30 && !r.backup && r.key == VK_F12);
     DeleteFileW(ini.c_str());
 
     testSaves(fs::path(dir) / L"HudMeters-selftest");
@@ -345,8 +348,16 @@ static void testPure() {
     assert(menuKey(st, K_RIGHT, false, 6) && st.set.size == 2 && !menuKey(st, K_RIGHT, true, 6) && st.set.size == 2);
     st.row = R_FLASH;
     assert(menuKey(st, K_RIGHT, false, 6) && st.set.flash == 0 && menuKey(st, K_LEFT, false, 6) && st.set.flash == 1);
+    st.row = R_RULER;
+    assert(menuKey(st, K_RIGHT, false, 6) && st.set.ruler == 0);
+    st.row = R_GLASS;
+    assert(menuKey(st, K_LEFT, false, 6) && st.set.glass == 1 && glassOf(st.set) == 0.9f);
+    st.row = R_ARROWS;
+    assert(menuKey(st, K_RIGHT, false, 6) && st.set.arrows == 1);
+    st.row = R_FLASH;
     menuKey(st, K_DOWN, true, 7);
-    assert(st.row == ROWS - 1);
+    menuKey(st, K_DOWN, false, 7);
+    assert(st.row == PLAIN_ROWS - 1);
     menuKey(st, K_DOWN, false, 7);
     assert(st.row == 0);
 
@@ -401,6 +412,12 @@ static void testLayout() {
                     drawMeters(s, kAfter);
                     checkLayout();
                     s.room.to = 0;
+                    for (int fonts = 0; fonts < 3; fonts++) {  // the meters as cards
+                        useFonts(fonts), s.tabbed = true, s.set.arrows = i % 2;
+                        drawMeters(s, kAfter);
+                        checkLayout();
+                    }
+                    useFonts(2), s.tabbed = false;
                     if (g_w / g_h < 1.5f) continue;
                     s.open = true;  // the menu and the meters side by side
                     for (s.row = 0; s.row < ROWS; s.row += 2) {
@@ -425,7 +442,7 @@ static void testTabs() {
                 for (int i = 0; i <= LEVELS + 1; i++) {
                     State s = sample(endScore(kProfile, i), endScore(kProfile, i), endScore(g_relScale, i));
                     s.open = s.tabbed = true, s.tab = tab, s.who = i % 2, s.pad = i % 2 != 0;
-                    s.row = tab == TAB_ABOUT ? static_cast<int>(ROWS) : rowsOf(tab).first + i % rowsOf(tab).n;
+                    s.row = tab == TAB_ABOUT ? static_cast<int>(ROWS) : rowsOf(tab).first + (tab == TAB_METERS ? i + 3 : i % rowsOf(tab).n);  // the last rows of Options too
                     s.set.characters = 1, s.set.position = i % CORNERS, s.set.size = i % SIZES, s.status = status[i % 4];
                     s.now.warning[JASON] = i == 4 ? 3 : i % 3, s.now.locked = i == 2, s.ok = i != 3;
                     s.set.lock[JASON] = s.set.lock[LUCIA] = s.set.lock[REL] = i % 2;
@@ -494,7 +511,7 @@ static void mockups(const fs::path& dir) {
     useFonts(0);
     picture(dir / L"14-tab-profile-windows-font.png", 1920, 1080, [&] { drawTabs(n, kAfter); });
     useFonts(2);
-    n.tab = TAB_METERS, n.row = R_SIZE, n.set.size = 2, n.set.relationship = ON;
+    n.tab = TAB_METERS, n.row = R_RULER, n.set.size = 2, n.set.relationship = ON;
     picture(dir / L"11-tab-meters.png", 1920, 1080, [&] { drawTabs(n, kAfter); });
     n.tab = TAB_ABOUT, n.row = ROWS;
     picture(dir / L"12-tab-about.png", 1920, 1080, [&] { drawTabs(n, kAfter); });
@@ -504,40 +521,42 @@ static void mockups(const fs::path& dir) {
     picture(dir / L"10-tab-relationship.png", 1920, 1080, [&] { drawTabs(n, kAfter); });
     State s = sample(-41.5f, -43.2f, 95);
     change(s, JASON, 3), change(s, REL, -5);
+    s.tabbed = true;
     picture(dir / L"1-meters-dynamic.png", 1920, 1080, [&] { drawMeters(s, kAfter); });
-    s.open = true, s.row = R_PROFILE_LEVEL;
+    s.tabbed = false, s.open = true, s.row = R_PROFILE_LEVEL;
     s.set.lock[JASON] = 1;
     picture(dir / L"2-menu.png", 1920, 1080, [&] { drawMeters(s, kAfter), drawMenu(s); });
     State b = sample(-47.1f, -50.6f, 70);
-    b.set.profile = b.set.relationship = ON, b.set.characters = 1, b.set.position = TOP_LEFT;
+    b.set.profile = b.set.relationship = ON, b.set.characters = 1, b.set.position = TOP_LEFT, b.set.ruler = 0, b.tabbed = true;
     picture(dir / L"3-both-always-on-left.png", 1920, 1080, [&] { drawMeters(b, kAfter); });
-    b.open = true, b.now.locked = true, b.row = R_REL, b.status = frozenText(REL);
+    b.tabbed = false, b.open = true, b.now.locked = true, b.row = R_REL, b.status = frozenText(REL);
     picture(dir / L"4-menu-right-locked.png", 1920, 1080, [&] { drawMeters(b, kAfter), drawMenu(b); });
     picture(dir / L"5-all-levels.png", 1920, 1080, [&] {
         for (int i = 0; i < LEVELS + 2; i++) {
             State a = sample(endScore(kProfile, i), endScore(kProfile, i), endScore(g_relScale, i));
             if (i == 1 || i == 3) change(a, LUCIA, 6.5f), change(a, REL, i == 1 ? 12.0f : -4.0f);
-            a.now.warning[LUCIA] = i == LEVELS ? 3 : i == 0 ? 2 : 0;
+            a.now.warning[LUCIA] = i == LEVELS ? 3 : i == 0 ? 2 : 0, a.tabbed = true;
             const float y = 80 + static_cast<float>(i) * 150;
             drawMeter(a, LUCIA, 200, y, 1.25f, kAfter), drawMeter(a, REL, 720, y, 1.25f, kAfter), drawMeter(a, REL, 1260, y, 0.8f, kAfter);
         }
     });
     State up = sample(-50, -50, 70), down = up;
+    up.tabbed = down.tabbed = true, up.set.arrows = 1;
     change(up, JASON, 6), change(up, REL, 8), change(down, JASON, -6), change(down, REL, -8);
     picture(dir / L"7-flash.png", 1920, 1080, [&] {  // without a flash, half way, at the top of a pulse
         const Ms at[3] = {10000 + kFlash, 10000 + kPulse + kPulse / 4, 10000 + kPulse + kPulse / 2};
         for (int i = 0; i < 3; i++) {
             const float y = 200 + static_cast<float>(i) * 170;
-            drawMeter(up, JASON, 60, y, 1.2f, at[i]), drawMeter(up, REL, 510, y, 1.2f, at[i]);
-            drawMeter(down, JASON, 990, y, 1.2f, at[i]), drawMeter(down, REL, 1440, y, 1.2f, at[i]);
+            drawMeter(up, JASON, 60, y, 1.2f, at[i]), drawMeter(up, REL, 525, y, 1.2f, at[i]);
+            drawMeter(down, JASON, 990, y, 1.2f, at[i]), drawMeter(down, REL, 1455, y, 1.2f, at[i]);
         }
     });
     State one = sample(-58, -58, 88);
-    change(one, REL, 3);
+    change(one, REL, 3), one.tabbed = true;
     picture(dir / L"8-one-meter.png", 1280, 1080, [&] { drawMeter(one, REL, 100, 300, 3, kAfter); });
     State u = sample(-12, -30, 60);
     change(u, JASON, 4), change(u, REL, 2);
-    u.set.position = TOP_CENTER;
+    u.set.position = TOP_CENTER, u.tabbed = true;
     picture(dir / L"6-ultrawide-top-center.png", 3440, 1440, [&] { drawMeters(u, kAfter); });
 }
 

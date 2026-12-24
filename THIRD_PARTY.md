@@ -31,6 +31,19 @@
 
 - https://github.com/m4rc1e/Chakra-Petch, Copyright 2018 The Chakra Petch Project Authors. SIL Open Font License 1.1, full text in `fonts/OFL-chakrapetch.txt`. The three files in `fonts` are unchanged.
 
+## The fonts of the levels
+
+The files in `fonts` are the unchanged files of [Google Fonts](https://github.com/google/fonts). All but Special Elite have the SIL Open Font License 1.1.
+
+- [Black Ops One](https://github.com/googlefonts/Black-Ops), Copyright 2022 The Black-Ops Project Authors. Full text in `fonts/OFL-blackopsone.txt`.
+- [Cinzel](https://github.com/NDISCOVER/Cinzel), Copyright 2020 The Cinzel Project Authors. Full text in `fonts/OFL-cinzel.txt`.
+- [Metal Mania](https://github.com/googlefonts/metalmania), Copyright 2012 Open Window. Full text in `fonts/OFL-metalmania.txt`.
+- [Mr Dafoe](https://github.com/googlefonts/mrdafoe), Copyright 2011 Alejandro Paul. Full text in `fonts/OFL-mrdafoe.txt`.
+- [Pacifico](https://github.com/googlefonts/Pacifico), Copyright 2018 The Pacifico Project Authors. Full text in `fonts/OFL-pacifico.txt`.
+- [Protest Revolution](https://github.com/octaviopardo/Protest), Copyright 2013 The Protest Project Authors. Full text in `fonts/OFL-protestrevolution.txt`.
+- [Rubik Distressed and Rubik Glitch](https://github.com/NaN-xyz/Rubik-Filtered), Copyright 2020 The Rubik Filtered Project Authors. Full text in `fonts/OFL-rubikfiltered.txt`.
+- [Special Elite](https://fonts.google.com/specimen/Special+Elite), Copyright 2010 Brian J. Bonislawsky DBA Astigmatic (AOETI). Apache License 2.0, full text in `fonts/APACHE-specialelite.txt`.
+
 ## Mission Replay
 
 - The key handling, the save backup and the log come from this author's own mod, GPL-3.0.

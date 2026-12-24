@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0 (2026-12-24)
+
+- The meters have a new look: cards of dark glass with round corners, in the font and the colors of the menu. The card of the relationship is purple, and the card of the criminal profile is grey and black. The strip at the side has the color of the level. This needs ViceHook 0.11, or 0.15 for the font. The meters in VISE keep the old look.
+- On the meters, the name of each level has its own font.
+- Two arrows next to a change show if the score goes up or down. They flash with the bar.
+- The notches on the bars are easier to see.
+- New options: Ruler (the notches on the bars, on or off), Transparency (0% to 70%) and Arrows (white or colored).
+- The second level of the criminal profile now has the name from the game: Violent.
+- New file `HudMeters.manifest.ini`, beside `HudMeters.asi`. With it, ViceMenu > Mods tells you when a newer HUD Meters is out, if you said yes to the ViceHook update check. Nothing downloads by itself.
+
 ## 1.2.0 (2026-12-20)
 
 - The menu has a new shape of its own: leaning cards for the pages at the left, a window for the rows and a window for the details. The other mods of this author get the same shape, each in its own colors. Pages, rows and keys stay the same.

@@ -24,7 +24,7 @@ SIZE = 64  # both symbols are drawn in a box of 64 units
 # warnings and Irredeemable, and RelationshipComp has the hearts 3 to 6 for the levels 0 to 3.
 ICONS = {
     'profile-0': ('TemperamentComp', 10, 1),       # Psychopathic
-    'profile-1': ('TemperamentComp', 7, 1),        # Ruthless
+    'profile-1': ('TemperamentComp', 7, 1),        # Violent
     'profile-2': ('TemperamentComp', 8, 1),        # Hardened
     'profile-3': ('TemperamentComp', 9, 1),        # Professional
     'profile-warning-1': ('TemperamentComp', 18, 51),

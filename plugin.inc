@@ -429,7 +429,10 @@ static void loadIcons() {
 static void loadMenu() {
     g_s.tabbed = !g_simpleFont && vhPoly && vhTextFont && (vhWidthFont || vhWidth);
     bool own = g_s.tabbed && vhFont && vhWidthFont;
-    for (int i = 0; own && i < FACES; i++) own = (g_font[i] = vhFont((g_dir / L"fonts" / kFontFile[i]).u8string().c_str(), 0, FALSE)) >= 0;
+    auto load = [](int i) { return (g_font[i] = vhFont((g_dir / L"fonts" / kFontFile[i]).u8string().c_str(), 0, FALSE)) >= 0; };
+    for (int i = 0; own && i < MENU_FACES; i++) own = load(i);
+    for (int i = MENU_FACES; own && i < FACES; i++)  // without its file, a level has the font of the menu
+        if (!load(i)) logf("no font %s", kFontFile[i]);
     if (!own) std::fill(g_font, g_font + FACES, -1);
     if (g_s.tabbed) {  // the places of the cards, for all mods in this game. The memory stays until the game ends.
         const std::wstring name = L"Local\\ViceCityModCards." + std::to_wstring(GetCurrentProcessId());

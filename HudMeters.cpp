@@ -24,7 +24,7 @@
 
 namespace fs = std::filesystem;
 using Ms = unsigned long long;
-static const char* const kVersion = "1.2.0";
+static const char* const kVersion = "1.3.0";
 
 // ---- Levels --------------------------------------------------------------------------------------
 
@@ -39,7 +39,7 @@ struct Scale {
     uint32_t color[LEVELS];
 };
 static const Scale kProfile{"CRIMINAL PROFILE", -100, 10, {-100, -71, -41, -11}, true, {-85, -55, -25, 0},
-                            {"Psychopathic", "Ruthless", "Hardened", "Professional"},
+                            {"Psychopathic", "Violent", "Hardened", "Professional"},
                             {0x8E8FBCFF, 0xAA5DD4FF, 0xFFC289FF, 0xFFDE98FF}};
 // The plugin reads the limits from the game again at each load (readLimits).
 static Scale g_relScale{"RELATIONSHIP", 0, 100, {0, 21, 61, 86}, false, {0, 21, 61, 86},
@@ -81,9 +81,12 @@ static const char* const kModes[MODES] = {"off", "on", "dynamic"};
 static const char* const kCorners[CORNERS] = {"top left", "top center", "top right", "bottom left", "bottom right"};
 static const char* const kSizes[SIZES] = {"small", "medium", "large", "huge"};
 constexpr float kScale[SIZES] = {0.8f, 1.0f, 1.25f, 1.6f};
+constexpr int GLASS = 8;
+static const char* const kGlass[GLASS] = {"0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%"};
+static const char* const kArrows[2] = {"white", "colored"};
 static const char* const kWho[2] = {"current", "both"};
 struct Settings {
-    int profile = DYNAMIC, relationship = DYNAMIC, characters = 0, position = BOTTOM_RIGHT, size = 1, flash = 1, seconds = 6;
+    int profile = DYNAMIC, relationship = DYNAMIC, characters = 0, position = BOTTOM_RIGHT, size = 1, flash = 1, ruler = 1, glass = 2, arrows = 0, seconds = 6;
     int key = VK_F12;
     unsigned pad = 0x0200 | 0x0040;  // RB + left stick click
     bool backup = true;
@@ -173,6 +176,12 @@ static const char kIniText[] =
     "size=medium\r\n"
     "; on: the bar flashes green when the score goes up, and red when it goes down. off: no flash\r\n"
     "flash=on\r\n"
+    "; on, off: the notches on the bars, one for each point\r\n"
+    "ruler=on\r\n"
+    "; how much of the game you see through a meter: 0%, 10%, 20% and so on, up to 70%\r\n"
+    "transparency=20%\r\n"
+    "; white, colored: the arrows next to a change. Colored is green for up and red for down\r\n"
+    "arrows=white\r\n"
     "; on: the mod holds this score, and the game cannot change it\r\n"
     "lock jason=off\r\nlock lucia=off\r\nlock relationship=off\r\n"
     "; how long a dynamic meter stays, 2 to 30\r\n"
@@ -205,6 +214,9 @@ static Settings loadSettings(const fs::path& ini) {
     s.size = pick(iniGet(ini, L"size"), kSizes, SIZES, s.size);
     for (int i = 0; i < 3; i++) s.lock[i] = pick(iniGet(ini, kLockName[i]), kModes, 2, 0);
     s.flash = pick(iniGet(ini, L"flash"), kModes, 2, s.flash);
+    s.ruler = pick(iniGet(ini, L"ruler"), kModes, 2, s.ruler);
+    s.glass = pick(iniGet(ini, L"transparency"), kGlass, GLASS, s.glass);
+    s.arrows = pick(iniGet(ini, L"arrows"), kArrows, 2, s.arrows);
     if (const int n = atoi(iniGet(ini, L"seconds").c_str()); n > 0) s.seconds = std::min(30, std::max(2, n));
     s.key = keyOf(iniGet(ini, L"key"), s.key);
     s.pad = padOf(iniGet(ini, L"pad"), s.pad);
@@ -221,6 +233,9 @@ static void saveSettings(const fs::path& ini, const Settings& s) {
     put(L"position", kCorners[s.position]);
     put(L"size", kSizes[s.size]);
     put(L"flash", kModes[s.flash]);
+    put(L"ruler", kModes[s.ruler]);
+    put(L"transparency", kGlass[s.glass]);
+    put(L"arrows", kArrows[s.arrows]);
     for (int i = 0; i < 3; i++) put(kLockName[i], kModes[s.lock[i]]);
 }
 
@@ -308,13 +323,14 @@ static void makeRoom(Room& r, float height, Ms now) {
 
 // ---- Menu ----------------------------------------------------------------------------------------
 
-enum Row { R_WHO, R_PROFILE, R_PROFILE_LEVEL, R_PROFILE_LOCK, R_REL, R_REL_LEVEL, R_REL_LOCK, R_UNDO, R_M_PROFILE, R_M_REL, R_M_WHO, R_POSITION, R_SIZE, R_FLASH, ROWS };
+enum Row { R_WHO, R_PROFILE, R_PROFILE_LEVEL, R_PROFILE_LOCK, R_REL, R_REL_LEVEL, R_REL_LOCK, R_UNDO, R_M_PROFILE, R_M_REL, R_M_WHO, R_POSITION, R_SIZE, R_FLASH, R_RULER, R_GLASS, R_ARROWS, ROWS };
+constexpr int PLAIN_ROWS = R_ARROWS;  // the plain meters have no arrows
 enum Key { K_NONE, K_TOGGLE, K_UP, K_DOWN, K_LEFT, K_RIGHT, K_OK, K_BACK, K_PREV, K_NEXT };
-// The menu with tabs (menu.inc) shows a part of the rows on each page. The plain menu shows all rows.
+// The menu with tabs (menu.inc) shows a part of the rows on each page. The plain menu shows all of them, except the arrows.
 enum Tab { TAB_PROFILE, TAB_REL, TAB_METERS, TAB_ABOUT, TABS };
 struct RowList { int first, n, undo; };  // undo: 1 if R_UNDO comes after them
 static RowList rowsOf(int tab) {
-    static const RowList all[TABS] = {{R_WHO, 4, 1}, {R_REL, 3, 1}, {R_M_PROFILE, 6, 0}, {ROWS, 0, 0}};
+    static const RowList all[TABS] = {{R_WHO, 4, 1}, {R_REL, 3, 1}, {R_M_PROFILE, 9, 0}, {ROWS, 0, 0}};
     return all[tab];
 }
 // The scores that the player asked for. The plugin writes them a moment after the last press, so a held key is one write.
@@ -327,7 +343,7 @@ struct Edit {
 struct Motion {  // the slides in the menu with tabs
     Ms at = 0;
     int tab = -1;
-    float open = 0, page = 1, sel = -1, tabAt = -1, knob[8] = {};
+    float open = 0, page = 1, sel = -1, tabAt = -1, knob[9] = {};
 };
 struct State {
     bool ok = false;           // a story is loaded and the scores are readable
@@ -371,8 +387,8 @@ static bool menuKey(State& s, Key k, bool held, Ms now) {
     }
     if (k == K_UP || k == K_DOWN) {
         const int to = s.row + (k == K_UP ? -1 : 1);
-        if (to >= 0 && to < ROWS) s.row = to;
-        else if (!held) s.row = (to + ROWS) % ROWS;
+        if (to >= 0 && to < PLAIN_ROWS) s.row = to;
+        else if (!held) s.row = (to + PLAIN_ROWS) % PLAIN_ROWS;
         return false;
     }
     const int dir = k == K_LEFT ? -1 : k == K_RIGHT || k == K_OK ? 1 : 0;
@@ -410,6 +426,9 @@ static bool menuKey(State& s, Key k, bool held, Ms now) {
         case R_POSITION: turn(s.set.position, CORNERS); return true;
         case R_SIZE: turn(s.set.size, SIZES); return true;
         case R_FLASH: turn(s.set.flash, 2); return true;
+        case R_RULER: turn(s.set.ruler, 2); return true;
+        case R_GLASS: turn(s.set.glass, GLASS); return true;
+        case R_ARROWS: turn(s.set.arrows, 2); return true;
     }
     return false;
 }
@@ -469,7 +488,7 @@ static uint32_t blend(uint32_t a, uint32_t b, float t) {
 }
 static uint32_t alpha(uint32_t c, float a) { return (c & 0xFFFFFF00) | static_cast<uint32_t>(255 * a + 0.5f); }
 
-constexpr float kMeterW = 360, kMeterH = 98, kMeterGap = 8, kPad = 16;
+constexpr float kMeterW = 384, kMeterH = 100, kMeterGap = 10, kPad = 16;
 
 // The marker: a picture for each level, our own or the one of the game (tools/get_icons.py). Without pictures: a white line.
 // The faces of the profile come first (four levels, two warnings, Irredeemable), then the hearts of the relationship.
@@ -484,26 +503,32 @@ static int iconOf(int which, int level, int warning) {
 // The bar: one block for each level, filled up to the score. The change is a lighter piece next to the marker.
 // The notches: one for each point, a longer one for each fifth point, and a full one for each tenth.
 constexpr float kTick = 3, kBarH = 12, kIcon = 34, kOver = 11;  // kOver: how far the icon can go over the ends of the bar
-static void drawBar(const Scale& s, float v, const Meter* m, bool change, uint32_t color, int icon, float x, float y, float w, float k) {
+namespace tabs {
+static void round(float x, float y, float w, float h, float r, uint32_t c);
+static void drawMeter(const State& st, int which, float x, float y, float k, Ms now);
+}
+// ROUND: the blocks have round corners (the meter as a card, in menu.inc).
+static void drawBar(const Scale& s, float v, const Meter* m, bool change, uint32_t color, int icon, float x, float y, float w, float k, bool round = false, bool ruler = true) {
     const float h = kBarH * k, px = 1080 / g_h;  // px: one pixel in points
     auto at = [&](float score) { return x + fraction(s, score) * w; };
+    auto block = [&](float a, float b, uint32_t c) { round ? tabs::round(a, y, b - a, h, 3 * k, c) : rect(a, y, b - a, h, c); };
     for (int i = 0; i < LEVELS; i++) {
         const float a = at(s.start[i]) + (i ? kTick * k / 2 : 0), b = (i + 1 < LEVELS ? at(s.start[i + 1]) - kTick * k / 2 : x + w);
-        rect(a, y, b - a, h, 0xFFFFFF38);
-        rect(a, y, std::min(b, at(v)) - a, h, color);
+        block(a, b, 0xFFFFFF38);
+        block(a, std::min(b, at(v)), color);
         if (m && change) {
             const float lo = std::max(a, at(std::min(m->value - m->delta, v))), hi = std::min(b, at(std::max(m->value - m->delta, v)));
             rect(lo, y, hi - lo, h, m->delta > 0 ? 0xFFFFFFA0 : alpha(kDown, 0.85f));
         }
     }
     const bool every = w / (s.hi - s.lo) >= 2.9f * px;  // with less space, the single points would run together
-    for (int p = static_cast<int>(s.lo) + 1; p < static_cast<int>(s.hi); p++) {
+    for (int p = static_cast<int>(s.lo) + 1; ruler && p < static_cast<int>(s.hi); p++) {
         if ((p % 5 && !every) || 5 * w / (s.hi - s.lo) < 7 * px) continue;  // none at all on the small screen in the menu
         bool edge = false;  // the gap between two levels is a notch itself
         for (float start : s.start) edge |= std::fabs(static_cast<float>(p) - start) < 1.5f;
         if (edge) continue;
-        const float part = p % 10 == 0 ? 1 : p % 5 == 0 ? 0.65f : 0.35f;
-        rect(at(static_cast<float>(p)), y + h * (1 - part), px, h * part, alpha(kPanel, 0.75f));
+        const float part = p % 10 == 0 ? 1 : p % 5 == 0 ? 0.75f : 0.5f;
+        rect(at(static_cast<float>(p)), y + h * (1 - part), px, h * part, static_cast<float>(p) < v ? alpha(kPanel, 0.9f) : alpha(kWhite, 0.6f));  // dark on the color, light on the empty part
     }
     if (icon >= 0 && vhImage) {
         const float size = kIcon * k, left = std::min(x + w + kOver * k - size, std::max(x - kOver * k, at(v) - size / 2));
@@ -515,25 +540,31 @@ static void drawBar(const Scale& s, float v, const Meter* m, bool change, uint32
     rect(mx - 2 * k, y - 5 * k, 4 * k, h + 10 * k, kWhite);
 }
 
+// Who, the lock and the warnings: the small text at the top right of a meter.
+static std::string tagOf(const State& st, int which) {
+    std::string tag = which == REL ? st.now.locked ? "locked by the story" : st.set.lock[REL] ? "locked" : "" : kNames[which];
+    if (which != REL && st.set.lock[which] && !frozen(st.now, which)) tag += ", locked";
+    if (which != REL && (st.now.warning[which] == 1 || st.now.warning[which] == 2)) tag += ", warning " + std::to_string(st.now.warning[which]) + " of 2";
+    return tag;
+}
+static float glassOf(const Settings& s) { return 1 - 0.1f * static_cast<float>(s.glass); }
 static void drawMeter(const State& st, int which, float x, float y, float k, Ms now) {
+    if (st.tabbed) return tabs::drawMeter(st, which, x, y, k, now);
     const Scale& s = scaleOf(which);
     const Meter& m = st.meter[which];
     const float v = shownValue(m, now), w = kMeterW * k;
     const bool change = now < m.until && std::fabs(m.delta) >= 0.05f;
     const uint32_t color = s.color[levelOf(s, v)];
-    std::string tag = which == REL ? st.now.locked ? "locked by the story" : st.set.lock[REL] ? "locked" : "" : kNames[which];
-    if (which != REL && st.set.lock[which] && !frozen(st.now, which)) tag += ", locked";
-    if (which != REL && (st.now.warning[which] == 1 || st.now.warning[which] == 2)) tag += ", warning " + std::to_string(st.now.warning[which]) + " of 2";
-    rect(x, y, w, kMeterH * k, alpha(kPanel, 0.80f));
+    rect(x, y, w, kMeterH * k, alpha(kPanel, glassOf(st.set)));
     rect(x, y, 4 * k, kMeterH * k, color);
     const float left = x + (4 + kPad) * k, right = x + w - kPad * k;
     text(s.title, left, y + 8 * k, 14 * k, kDim);
-    text(tag, right, y + 8 * k, 14 * k, kDim, RIGHT);
+    text(tagOf(st, which), right, y + 8 * k, 14 * k, kDim, RIGHT);
     text(levelName(st.now, which, v), left, y + 25 * k, 24 * k, kWhite);
     text(number(v, false), right, y + 25 * k, 24 * k, kWhite, RIGHT);
     if (change) text(number(m.delta, true), right - 58 * k, y + 30 * k, 18 * k, m.delta > 0 ? kUp : kDown, RIGHT);
     const uint32_t bar = st.set.flash ? blend(color, m.value > m.from ? kGain : kLoss, flashOf(m, now)) : color;
-    drawBar(s, v, &m, change, bar, g_icon[iconOf(which, levelOf(s, v), which == REL ? 0 : st.now.warning[which])], left, y + 71 * k, right - left, k);
+    drawBar(s, v, &m, change, bar, g_icon[iconOf(which, levelOf(s, v), which == REL ? 0 : st.now.warning[which])], left, y + 71 * k, right - left, k, false, st.set.ruler != 0);
 }
 
 struct Place { float x, y; };
@@ -564,7 +595,7 @@ static void drawMeters(const State& s, Ms now) {
 
 constexpr float kMenuW = 640, kRowH = 36, kMenuPad = 22;
 static const char* const kLabels[ROWS] = {"Character", "Criminal profile", "Jump to level", "Lock", "Relationship", "Jump to level", "Lock",
-                                          "Undo: back to the scores at load", "Profile meter", "Relationship meter", "Show profile of", "Position", "Size", "Flash on a change"};
+                                          "Undo: back to the scores at load", "Profile meter", "Relationship meter", "Show profile of", "Position", "Size", "Flash on a change", "Ruler", "Transparency", "Arrows"};
 static const char* const kFooter = "Up / Down: select    Left / Right: change    A / Enter: OK    B / Backspace: close";
 static std::string rowValue(const State& s, int row) {
     const int which = scoreOfRow(s, row);
@@ -583,20 +614,23 @@ static std::string rowValue(const State& s, int row) {
         case R_POSITION: return kCorners[s.set.position];
         case R_SIZE: return kSizes[s.set.size];
         case R_FLASH: return kModes[s.set.flash];
+        case R_RULER: return kModes[s.set.ruler];
+        case R_GLASS: return kGlass[s.set.glass];
+        case R_ARROWS: return kArrows[s.set.arrows];
     }
     return "";
 }
 static void drawMenu(const State& s) {
     const bool right = s.set.position == TOP_LEFT || s.set.position == BOTTOM_LEFT;  // never over the meters
-    const float center = s.set.position == TOP_CENTER ? (wide() - kMeterW * kScale[s.set.size]) / 2 - kMenuW - 16 : 96;
+    const float center = s.set.position == TOP_CENTER ? (wide() - kMeterW * kScale[s.set.size]) / 2 - kMenuW - 8 : 96;
     const float x = right ? wide() - 96 - kMenuW : std::min(96.0f, center), y = 152, inner = x + kMenuPad, end = x + kMenuW - kMenuPad;
-    const float height = 70 + 2 * 30 + ROWS * kRowH + 16 + 56 + 34;
+    const float height = 70 + 2 * 30 + PLAIN_ROWS * kRowH + 16 + 56 + 34;
     rect(x, y, kMenuW, height, alpha(kPanel, 0.92f));
     rect(x, y, kMenuW, 4, kPink);
     text("HUD METERS", inner, y + 14, 32, kWhite);
     float ly = y + 66;
     auto heading = [&](const char* t) { text(t, inner, ly + 6, 14, kPink), ly += 30; };
-    for (int i = 0; i < ROWS; i++) {
+    for (int i = 0; i < PLAIN_ROWS; i++) {
         if (i == R_WHO) heading("CHANGE THE SCORES");
         if (i == R_M_PROFILE) ly += 8, heading("METERS ON THE SCREEN");
         const bool selected = i == s.row;

@@ -6,9 +6,13 @@ static void (*vhPoly)(const float*, int, uint32_t);
 static void (*vhTextFont)(const char*, float, float, float, uint32_t, int, int);
 static float (*vhWidth)(const char*, float);           // only in the font of vhText
 static float (*vhWidthFont)(const char*, float, int);  // ViceHook 0.15
-enum Face { HEAD, BOLD, SLIM, PLAIN, FACES };  // the title and the headings; tabs and rows; values; long texts
-static const char* const kFontFile[FACES] = {"GoldmanSlanted-Bold.ttf", "ChakraPetch-BoldItalic.ttf", "ChakraPetch-MediumItalic.ttf", "ChakraPetch-Medium.ttf"};
-static int g_font[FACES] = {-1, -1, -1, -1};  // our own fonts (ViceHook 0.15), or -1: a font of Windows
+enum Face { HEAD, BOLD, SLIM, PLAIN,  // the title and the headings; tabs and rows; values; long texts
+            PSYCHO, RAGE, HARD, PRO, LOST, EMPTY, CRIME, LOVE, HOT, FACES };  // the names of the levels on the meters
+constexpr int MENU_FACES = PSYCHO;
+static const char* const kFontFile[FACES] = {"GoldmanSlanted-Bold.ttf", "ChakraPetch-BoldItalic.ttf", "ChakraPetch-MediumItalic.ttf", "ChakraPetch-Medium.ttf",
+    "RubikGlitch-Regular.ttf", "ProtestRevolution-Regular.ttf", "BlackOpsOne-Regular.ttf", "Cinzel-Bold.ttf", "MetalMania-Regular.ttf",
+    "RubikDistressed-Regular.ttf", "SpecialElite-Regular.ttf", "Pacifico-Regular.ttf", "MrDafoe-Regular.ttf"};
+static int g_font[FACES] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};  // our own fonts (ViceHook 0.15), or -1: a font of Windows
 
 namespace tabs {
 
@@ -71,7 +75,7 @@ static std::string capital(std::string s) {
 // The font of Windows has no real minus sign, but it has a dash.
 constexpr int kOther = 2;  // Bahnschrift Bold Condensed
 constexpr float kOtherWidth = 0.70f;  // about, against the font of vhText
-constexpr float kAscent[FACES] = {0.9f, 0.992f, 0.992f, 0.992f}, kOtherAscent = 1;  // from the top of a text to its baseline
+constexpr float kAscent[FACES] = {0.9f, 0.992f, 0.992f, 0.992f, 0.935f, 0.960f, 0.914f, 0.976f, 0.942f, 0.935f, 0.703f, 1.303f, 0.981f}, kOtherAscent = 1;  // from the top of a text to its baseline
 static std::string forFont(std::string s, Face f) {
     if (g_font[f] < 0)
         for (size_t at; (at = s.find("\xE2\x88\x92")) != std::string::npos;) s.replace(at, 3, "\xE2\x80\x93");
@@ -141,9 +145,12 @@ static const char* const kAbout[ROWS] = {
     "Whose criminal profile is on the screen.",
     "The place of the meters on the screen.",
     "The size of the meters: small, medium, large or huge.",
-    "The bar flashes green when a score goes up, and red when it goes down."};
+    "The bar and the light behind the arrows flash green when a score goes up, and red when it goes down.",
+    "The notches on the bars, one for each point. Every 5 and every 10 points, there is a longer one.",
+    "How much of the game you see through the meters. The text and the bar stay solid.",
+    "The arrows next to a change: white, or green for up and red for down."};
 static const int* toggleOf(const State& s, int row) {
-    return row == R_PROFILE_LOCK || row == R_REL_LOCK ? &s.set.lock[scoreOfRow(s, row)] : row == R_FLASH ? &s.set.flash : nullptr;
+    return row == R_PROFILE_LOCK || row == R_REL_LOCK ? &s.set.lock[scoreOfRow(s, row)] : row == R_FLASH ? &s.set.flash : row == R_RULER ? &s.set.ruler : nullptr;
 }
 static bool sliderRow(int row) { return row == R_PROFILE || row == R_REL; }
 static float knobOf(const State& s, int row) {
@@ -181,6 +188,114 @@ static void drawRow(const State& s, int row, float y, bool on, float knob) {
     write(BOLD, kRowX + 12, base, 27, white(dead ? on ? 0.7f : 0.45f : 1), kLabels[row], LEFT, kRowW - 60 - used);
 }
 
+// ---- The meters ----------------------------------------------------------------------------------
+// A card of dark glass with round corners and a strip in the color of the level. Everything here is in points of the card.
+
+static float snap(float v) { return std::round(v * g_h / 1080); }  // points of the window to whole pixels
+// The corners of a round box in pixels, clockwise. Returns the number of points.
+static int corners(float* p, float x0, float y0, float x1, float y1, float r) {
+    constexpr int each = 7;
+    const float cx[4] = {x1 - r, x1 - r, x0 + r, x0 + r}, cy[4] = {y0 + r, y1 - r, y1 - r, y0 + r};
+    for (int i = 0; i < 4 * each; i++) {
+        const float a = 1.57079633f * (static_cast<float>(i / each) - 1 + static_cast<float>(i % each) / (each - 1));
+        p[2 * i] = (cx[i / each] + r * std::cos(a)) / g_w, p[2 * i + 1] = (cy[i / each] + r * std::sin(a)) / g_h;
+    }
+    return 4 * each;
+}
+// In points of the window, for drawBar.
+static void round(float x, float y, float w, float h, float r, uint32_t c) {
+    const float x0 = snap(x), y0 = snap(y), x1 = snap(x + w), y1 = snap(y + h);
+    if (x1 <= x0 || y1 <= y0) return;
+    float p[56];
+    vhPoly(p, corners(p, x0, y0, x1, y1, std::min({r * g_h / 1080, (x1 - x0) / 2, (y1 - y0) / 2})), fade(c));
+}
+// A round box with colors from top to bottom. Its pieces meet on whole pixels, so the glass has no seams.
+static void shade(float x, float y, float w, float h, float r, uint32_t top, uint32_t low) {
+    const float x0 = snap(X(x)), y0 = snap(Y(y)), x1 = snap(X(x + w)), y1 = snap(Y(y + h)), high = y1 - y0;
+    r = std::min({r * g_k * g_h / 1080, (x1 - x0) / 2, high / 2});
+    auto in = [&](float at) {  // how far the side is in at this height
+        const float d = r - std::min(at, high - at);
+        return d > 0 ? r - std::sqrt(std::max(0.0f, r * r - d * d)) : 0;
+    };
+    for (float a = 0, b; a < high; a = b) {
+        // Thin pieces at the ends, where the corners turn fast. No piece goes over the end of a corner.
+        const float bend = std::ceil(r), low_ = high - bend;
+        b = a < bend ? std::min(bend, a + std::max(1.0f, std::floor(a / 3))) : a < low_ ? std::min(low_, a + std::ceil(high / 12)) : a + std::max(1.0f, std::floor((high - a) / 4));
+        b = std::min(b, high);
+        const float p[] = {(x0 + in(a)) / g_w, (y0 + a) / g_h, (x1 - in(a)) / g_w, (y0 + a) / g_h, (x1 - in(b)) / g_w, (y0 + b) / g_h, (x0 + in(b)) / g_w, (y0 + b) / g_h};
+        vhPoly(p, 4, fade(blend(top, low, (a + b) / 2 / high)));
+    }
+}
+static void border(float w, float h, float r, uint32_t c) {  // one shape: the outer line, then the inner one (even-odd)
+    const float x0 = snap(X(0)), y0 = snap(Y(0)), x1 = snap(X(w)), y1 = snap(Y(h)), t = std::max(1.0f, std::round(1.2f * g_k * g_h / 1080));
+    r *= g_k * g_h / 1080;
+    float p[116];
+    int n = corners(p, x0, y0, x1, y1, r);
+    p[2 * n] = p[0], p[2 * n + 1] = p[1], n++;
+    const int inner = n;
+    n += corners(p + 2 * n, x0 + t, y0 + t, x1 - t, y1 - t, std::max(0.0f, r - t));
+    p[2 * n] = p[2 * inner], p[2 * n + 1] = p[2 * inner + 1], n++;
+    vhPoly(p, n, fade(c));
+}
+// Two chevrons, up or down, with a light behind them during a flash. RIGHT: their right side.
+constexpr float kArrowW = 13;
+static void drawArrows(float right, float mid, bool up, bool colored, float flash) {
+    const float x = right - kArrowW, way = up ? 1.0f : -1.0f;
+    auto chevron = [&](float y, uint32_t c) {
+        const float a = y + 3.3f * way, b = y - 3.3f * way, t = 1.9f, m = x + kArrowW / 2;
+        const float at[][2] = {{x, a - t}, {m, b - t}, {right, a - t}, {right, a + t}, {m, b + t}, {x, a + t}};
+        float p[12];
+        for (int i = 0; i < 6; i++) p[2 * i] = X(at[i][0]) / wide(), p[2 * i + 1] = Y(at[i][1]) / 1080;
+        vhPoly(p, 6, fade(c));
+    };
+    for (float i = 8; i >= 1 && flash > 0.01f; i--) {
+        const float more = i * 0.9f - 1.5f, w = kArrowW + 2 * more, h = 17 + 2 * more;
+        round(X(right + more - w), Y(mid - h / 2), w * g_k, h * g_k, (5 + more) * g_k, alpha(up ? kGain : kLoss, (colored ? 0.07f : 0.13f) * flash));
+    }
+    for (const float y : {mid - 3.6f, mid + 3.6f}) chevron(y, !colored ? kWhite : up ? kUp : kDown);
+}
+// Each level has its own font. The sizes make the names look equally large. BOLD: no font of its own.
+struct LevelFont { Face face; float size; };
+static LevelFont levelFont(const Scores& now, int which, int level) {
+    static constexpr LevelFont kProfileFont[LEVELS] = {{PSYCHO, 23}, {RAGE, 25}, {HARD, 25}, {PRO, 24}}, kRelFont[LEVELS] = {{EMPTY, 22}, {CRIME, 24}, {LOVE, 22}, {HOT, 29}};
+    const LevelFont f = which == REL ? kRelFont[level] : now.warning[which] >= 3 ? LevelFont{LOST, 29} : kProfileFont[level];
+    return g_font[f.face] >= 0 ? f : LevelFont{BOLD, 24};
+}
+static void drawMeter(const State& st, int which, float x, float y, float k, Ms now) {
+    const Scale& s = scaleOf(which);
+    const Meter& m = st.meter[which];
+    const float v = shownValue(m, now), glass = glassOf(st.set), flash = st.set.flash ? flashOf(m, now) : 0;
+    const bool change = now < m.until && std::fabs(m.delta) >= 0.05f;
+    const uint32_t color = s.color[levelOf(s, v)];
+    const float page[3] = {g_k, g_x, g_y};
+    g_k = k, g_x = x, g_y = y;
+    auto say = [&](Face f, float at, float base, float size, uint32_t c, const std::string& t, Align align = LEFT, float most = 0) {
+        return size * k * g_h / 1080 < 6 ? 0 : put(f, at, base, size, c, t, align, most);  // no smaller letters (the small screen in the menu)
+    };
+    constexpr float left = 34, right = kMeterW - 18;
+    const uint32_t top = which == REL ? kPan[0] : 0x3A3A40FF, low = which == REL ? kPan[1] : 0x0C0C0EFF;  // purple, or grey to black
+    shade(0, 0, kMeterW, kMeterH, 12, alpha(top, glass), alpha(low, glass));
+    border(kMeterW, kMeterH, 12, white(0.16f));
+    shade(13, 12, 6, kMeterH - 24, 3, color, blend(color, low, 0.35f));
+    const float title = say(SLIM, left, 23, 14, kAcc, s.title);
+    say(SLIM, right, 23, 14, kAcc, tagOf(st, which), RIGHT, right - left - title - 12);
+    const float value = say(BOLD, right, 48, 25, kWhite, number(v, false), RIGHT);
+    float end = right - value - 12;  // of the space for the name
+    if (change) {
+        end = right - std::max(value + 14, 58.0f);
+        end -= say(BOLD, end, 47, 18, m.delta > 0 ? kUp : kDown, number(m.delta, true), RIGHT) + 8;
+        drawArrows(end, 41, m.delta > 0, st.set.arrows != 0, flash);
+        end -= kArrowW + 8;
+    }
+    const LevelFont font = levelFont(st.now, which, levelOf(s, v));
+    std::string name = levelName(st.now, which, v);
+    if (font.face == HOT) name.replace(name.find(' '), 1, "  ");  // the T of this font reaches far to the left
+    say(font.face, left, 48, font.size, kWhite, name, LEFT, end - left);
+    drawBar(s, v, &m, change, blend(color, m.value > m.from ? kGain : kLoss, flash), g_icon[iconOf(which, levelOf(s, v), which == REL ? 0 : st.now.warning[which])],
+            X(left), Y(67), (right - left) * k, k, true, st.set.ruler != 0);
+    g_k = page[0], g_x = page[1], g_y = page[2];
+}
+
 // ---- The right window ----------------------------------------------------------------------------
 
 constexpr float kShow = 588, kShowY = 356;  // the live meter and the small screen do not lean
@@ -199,7 +314,7 @@ static void drawScore(const State& st, int which, Ms now) {
     const int level = which != REL && frozen(st.now, which) ? -1 : levelOf(s, st.now.v[which]);  // -1: Irredeemable, below all levels
     heading(levelName(st.now, which, st.now.v[which]), which == REL ? "Jason and Lucia" : std::string(kNames[which]) + "'s criminal profile");
     const float k = kShow / kMeterW, h = kMeterH * k;
-    drawMeter(st, which, X(showX(kShow, h)), Y(kShowY), k * g_k, now);
+    ::drawMeter(st, which, X(showX(kShow, h)), Y(kShowY), k * g_k, now);
     float y = kShowY + h + 24;
     constexpr float step = 54;
     for (int i = LEVELS - 1; i >= 0; i--, y += step) {
@@ -216,8 +331,11 @@ static void drawScore(const State& st, int which, Ms now) {
     write(BOLD, kOut, y + 35, 26, kAcc, number(st.load.v[which], false), RIGHT);
 }
 // A small drawn screen with the meters at their place. The mod cannot copy the picture of the game.
+// With the rows for the look, it shows one large meter with a change every three seconds.
 static void drawScreen(const State& st, Ms now) {
-    heading("Your screen", "The meters at their place and size");
+    const bool look = st.row == R_FLASH || st.row == R_RULER || st.row == R_GLASS || st.row == R_ARROWS;
+    if (look) heading("The look", "A meter when the score changes");
+    else heading("Your screen", "The meters at their place and size");
     const float h = std::min(430.0f, kShow * 1080 / wide()), w = h * wide() / 1080, x = showX(w, h), y = kShowY, k = h / 1080, ground = y + h * 0.58f;
     for (float i = 0; i < 24; i++) flat(x, y + (ground - y) * i / 24, w, (ground - y) / 24, blend(0x3A2346FF, 0x8A3F63FF, i / 23));
     flat(x, ground, w, y + h - ground, 0x1A151FFF);
@@ -226,18 +344,27 @@ static void drawScreen(const State& st, Ms now) {
         const float t = tall * 0.8f * h / 368;
         flat(left, ground - t, w / 13 - 5, t, 0x18111EC0), left += w / 13;
     }
-    flat(x + w * 0.016f, y + h * 0.765f, h * 0.222f, h * 0.2f, white(0.10f));  // the map of the game
+    if (look) {
+        State sample;
+        sample.tabbed = true, sample.set = st.set, sample.set.lock[REL] = 0;
+        const bool up = now / 3000 % 2 != 0;
+        Meter& m = sample.meter[REL];
+        m.from = up ? 70.0f : 78.0f, m.value = up ? 78.0f : 70.0f, m.delta = m.value - m.from, m.changedAt = now - now % 3000, m.until = now + 1;
+        const float z = (w - 60) / kMeterW;
+        ::drawMeter(sample, REL, X(x + 30), Y(y + (h - kMeterH * z) / 2), z * g_k, now);
+    } else
+        flat(x + w * 0.016f, y + h * 0.765f, h * 0.222f, h * 0.2f, white(0.10f));  // the map of the game
     std::vector<int> shown;
     for (int i = 0; i < SCORES; i++)
         if ((i == REL ? st.set.relationship : st.set.profile) != OFF && (i == REL || st.set.characters || i == st.now.current)) shown.push_back(i);
-    if (st.ok && !shown.empty()) {
+    if (st.ok && !shown.empty() && !look) {
         const float z = kScale[st.set.size], step = (kMeterH + kMeterGap) * z;
         Place at = blockAt(st.set.position, kMeterW * z, step * static_cast<float>(shown.size()) - kMeterGap * z, 0);
-        for (const int i : shown) drawMeter(st, i, X(x + at.x * k), Y(y + at.y * k), z * k * g_k, now), at.y += step;
+        for (const int i : shown) ::drawMeter(st, i, X(x + at.x * k), Y(y + at.y * k), z * k * g_k, now), at.y += step;
     }
     const uint32_t c = alpha(kAcc, 0.5f);
     flat(x, y, w, 2, c), flat(x, y + h - 2, w, 2, c), flat(x, y + 2, 2, h - 4, c), flat(x + w - 2, y + 2, 2, h - 4, c);
-    write(PLAIN, kRight + 36, y + h + 40, 23, white(0.87f), shown.empty() ? "Both meters are off." : !st.ok ? "Load your story to see the meters here." : "Dynamic: only for a few seconds when the score changes.", LEFT, kRightW - 80);
+    write(PLAIN, kRight + 36, y + h + 40, 23, white(0.87f), look ? "This is a sample. Your scores do not change." : shown.empty() ? "Both meters are off." : !st.ok ? "Load your story to see the meters here." : "Dynamic: only for a few seconds when the score changes.", LEFT, kRightW - 80);
 }
 static void drawAbout(const State& s) {
     write(HEAD, kRowX + 12, 284, 31, kWhite, "CREDITS");
@@ -313,7 +440,8 @@ static void draw(const State& s, Motion& m, Ms now) {
     const RowList list = rowsOf(s.tab);
     const int n = list.n + list.undo;
     auto rowAt = [&](int i) { return i < list.n ? list.first + i : static_cast<int>(R_UNDO); };
-    auto top = [](float i) { return kTop + 24 + i * kStep; };
+    const float step = n > 8 ? 57 : kStep, high = std::min(kRow, step - 6);  // nine rows are closer together
+    auto top = [&](float i) { return kTop + 24 + i * step; };
     if (m.tab != s.tab) {  // another page: nothing slides there from the old one
         m.page = m.tab < 0 ? 1.0f : 0.0f, m.sel = -1, m.tab = s.tab;
         for (int i = 0; i < n; i++) m.knob[i] = knobOf(s, rowAt(i));
@@ -329,8 +457,8 @@ static void draw(const State& s, Motion& m, Ms now) {
         glide(m.sel, static_cast<float>(at), dt);
     }
     for (int i = 0; i + 1 < n; i++)
-        if (i != at && i + 1 != at) rule(kRowX, top(static_cast<float>(i)) + kStep - 3, kRowW);
-    if (n && m.sel >= 0) glow(kRowX - 14, top(m.sel), kRowW + 28, kRow);
+        if (i != at && i + 1 != at) rule(kRowX, top(static_cast<float>(i)) + (kRow + step) / 2, kRowW);
+    if (n && m.sel >= 0) glow(kRowX - 14, top(m.sel) + (kRow - high) / 2, kRowW + 28, high);
     for (int i = 0; i < n; i++) {
         glide(m.knob[i], knobOf(s, rowAt(i)), dt);
         drawRow(s, rowAt(i), top(static_cast<float>(i)), i == at, m.knob[i]);

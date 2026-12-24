@@ -3,7 +3,7 @@ rem Builds and self-checks HudMeters.asi with Visual Studio 2022 Build Tools, an
 call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul
 cd /d "%~dp0"
 if not exist build mkdir build
-cl /nologo /EHsc /std:c++17 /W4 /WX /DHM_SELFTEST HudMeters.cpp /Fo:build\ /Fe:build\selftest.exe d2d1.lib dwrite.lib windowscodecs.lib ole32.lib || exit /b 1
+cl /nologo /O2 /EHsc /std:c++17 /W4 /WX /DHM_SELFTEST HudMeters.cpp /Fo:build\ /Fe:build\selftest.exe d2d1.lib dwrite.lib windowscodecs.lib ole32.lib || exit /b 1
 build\selftest.exe mockups icons-default || exit /b 1
 rem The same pictures with the icons of the game, if tools\get_icons.py made them. They stay in build and out of git.
 if exist build\icons\profile-0.png (build\selftest.exe build\preview build\icons || exit /b 1)

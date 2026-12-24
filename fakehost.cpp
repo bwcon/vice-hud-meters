@@ -73,6 +73,7 @@ static void expect(bool ok, const char* what) {
 }
 #ifdef TABS
 // The menu with tabs, as ViceHook 0.15 draws it. The other test covers the rest of the mod.
+static int g_menu;  // the menu is on the screen
 static int g_polys, g_big, g_measured, g_disabled;  // in one frame: shapes, texts in our own font
 static uint32_t g_block;
 static std::string g_shown;  // the texts in our own font since the last tap
@@ -89,29 +90,29 @@ static void step(int n) {
         case 10: tap(VK_UP); tap(VK_RETURN); break;  // around to Undo
         case 11: expect(g_rel == 100 && g_state == 3 && std::fabs(g_profile[0] + 47.1f) < 0.001f, "RB, and Undo at the end of the page"); g_pad = 0x0200; break;
         case 12: g_pad = 0x0240; break;  // RB + left stick closes; RB alone would go to Meters
-        case 13: expect(!g_polys, "RB + left stick closes the menu"); g_pad = 0x0200; break;
+        case 13: expect(!g_menu, "RB + left stick closes the menu"); g_pad = 0x0200; break;
         case 14: g_pad = 0; break;
         case 15: g_pad = 0x0200; break;
         case 16: g_pad = 0x0240; break;
-        case 17: expect(g_polys > 20, "and opens it"); g_pad = 0; break;
+        case 17: expect(g_menu, "and opens it"); g_pad = 0; break;
         case 18: tap(VK_DOWN); tap(VK_DOWN); tap(VK_RIGHT); break;  // still on the page Relationship: the level is already the highest
         case 19: g_rel = 70, g_state = 2; break;
         case 20: expect(g_rel == 70, "RB in a combination changed no tab"); tap(VK_DOWN); tap(VK_RIGHT); break;
         case 21: g_rel = 60, g_state = 1; break;
         case 22: expect(g_rel == 70, "the lock holds the score"); tap(VK_BACK); break;
-        case 23: expect(!g_polys, "Backspace closes the menu"); expect(!g_block, "and the game gets its keys back"); tap(VK_F12); tap('E'); break;  // Meters
+        case 23: expect(!g_menu, "Backspace closes the menu"); expect(!g_block, "and the game gets its keys back"); tap(VK_F12); tap('E'); break;  // Meters
         case 24: g_rel = 70; g_pad = 0x0200; break;
         case 25: g_pad = 0x0208; break;  // RB + D-pad right is for another menu: the first row stays
         case 26: g_pad = 0; break;
         case 27: {
             char mode[16] = "";
             GetPrivateProfileStringA("HudMeters", "profile", "", mode, 16, (fs::path(g_backups).parent_path() / "HudMeters.ini").string().c_str());
-            expect(g_polys > 20 && !strcmp(mode, "dynamic"), "RB + D-pad right changes nothing");
+            expect(g_menu && !strcmp(mode, "dynamic"), "RB + D-pad right changes nothing");
             tap(VK_RIGHT), tap(VK_ESCAPE);
             break;
         }
         case 28:
-            expect(!g_polys, "Esc closes the menu");
+            expect(!g_menu, "Esc closes the menu");
             puts("fake game, menu with tabs: passed"); fflush(stdout); ExitProcess(0);
     }
 }
@@ -180,7 +181,7 @@ API void scriptWait(DWORD) {
     press();
     g_texts = 0, g_lowest = 0;
 #ifdef TABS
-    g_polys = g_big = g_disabled = g_measured = 0, g_block = 0;
+    g_menu = g_polys = g_big = g_disabled = g_measured = 0, g_block = 0;
 #endif
 }
 API void nativeInit(uint64_t id) { g_id = id, g_n = 0; }
@@ -225,7 +226,7 @@ API BOOL getPadState(WORD* p) { return p[0] = g_pad, TRUE; }
 #ifdef TABS
 API void blockGameInput(uint32_t what) { g_block = what; }
 API void drawPoly(const float*, int n, uint32_t) { assert(n >= 3 && n <= 64), g_polys++; }
-API void drawTextFont(const char* s, float, float, float, uint32_t, int, int font) { g_big += font >= 64, g_shown += s, g_shown += ' '; }
+API void drawTextFont(const char* s, float, float, float, uint32_t, int, int font) { g_menu += !strcmp(s, "Options"), g_big += font >= 64, g_shown += s, g_shown += ' '; }
 API float getTextWidthFont(const char* s, float size, int) { return g_measured++, static_cast<float>(strlen(s)) * size * 0.25f; }
 API int createFont(const char* path, int, BOOL) { return GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES ? -1 : 64; }
 #else

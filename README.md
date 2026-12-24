@@ -8,11 +8,11 @@
 
 **See and control your relationship and your criminal profile in Vice City.** The game hides these two scores. HUD Meters shows them live on your screen, and a small menu raises, lowers and locks them.
 
-**[⬇ Download](https://github.com/bwcon/vice-hud-meters/releases/latest)** · **[▶ Watch the trailer (44 seconds)](https://bwcon.github.io/vice-hud-meters/)** · press **F12** (or **RB + left stick click**) in the game
+**[⬇ Download](https://github.com/bwcon/vice-hud-meters/releases/latest)** · **[▶ Watch the trailer (41 seconds)](https://bwcon.github.io/vice-hud-meters/)** · press **F12** (or **RB + left stick click**) in the game
 
 🌴 **[Check out my other mods here](https://bwcon.github.io/vcmods/)**
 
-![A hug, and the relationship meter goes up by 1](docs/media/demo.gif)
+![The relationship meter appears and goes up by 1](docs/media/demo.gif)
 
 ## Install in 1 minute
 
@@ -20,12 +20,13 @@ You need [ViceHook](https://github.com/0x000NULL/vicehook/releases/latest) 0.9.0
 
 1. **Close the game.**
 2. **Download** the zip and open it.
-3. **Copy** `HudMeters.asi` and the folder `HudMeters` into your `mods` folder. It is the folder `mods` of your game runner, the one that has `ViceHook.dll`:
+3. **Copy** `HudMeters.asi`, `HudMeters.manifest.ini` and the folder `HudMeters` into your `mods` folder. It is the folder `mods` of your game runner, the one that has `ViceHook.dll`:
 
    ```
    mods
    ├── ViceHook.dll        (you have this already)
    ├── HudMeters.asi       <- copy this
+   ├── HudMeters.manifest.ini  <- this
    └── HudMeters           <- and this folder
    ```
 4. **Start the game.** The message "HUD Meters on" at the top right tells you that it works. Load your story and press **F12**.
@@ -38,19 +39,19 @@ No ViceHook, but you have VISE? See [Install with VISE](#install-with-vise).
 
 The meter appears when a score changes, flashes green or red, and goes away after 6 seconds. You can also keep it on the screen, or turn it off.
 
-| A score goes up | Always on the screen |
+| A score goes up | A score goes down |
 |---|---|
-| ![The relationship goes up by 1](docs/media/score-up.jpg) | ![The meter stays on the screen](docs/media/always-on.jpg) |
+| ![The relationship goes up by 1](docs/media/score-up.jpg) | ![The criminal profile goes down to Hardened](docs/media/score-down.jpg) |
 
 At the bottom right, the meters slide up when a game menu needs the room, and then they go back down.
 
-![The meters slide up for the Meet Up and Check In menu](docs/media/slide.gif)
+![The meter slides up for the button hints of the game](docs/media/slide.gif)
 
 ### The levels
 
 ![All levels of the criminal profile and the relationship](docs/media/levels.png)
 
-Each time you reach a new level, the icon and the color change. Jason and Lucia each have their own criminal profile. Below Psychopathic, the game gives two warnings, and then the profile is Irredeemable. The face on the meter cracks to show this.
+Each time you reach a new level, the icon, the color and the font of its name change. Jason and Lucia each have their own criminal profile. Below Psychopathic, the game gives two warnings, and then the profile is Irredeemable. The face on the meter cracks to show this.
 
 ## Control your scores
 
@@ -60,16 +61,19 @@ The menu has four pages: **Criminal**, **Relationship**, **Options** and **About
 
 | Relationship | Options |
 |---|---|
-| ![The page Relationship with the four levels](docs/media/menu-relationship.jpg) | ![The page Options with a small screen that shows the place and size of the meters](docs/media/menu-options.jpg) |
+| ![The page Relationship with the four levels](docs/media/menu-relationship.jpg) | ![The page Options with a sample meter that shows the look](docs/media/menu-options.jpg) |
 
 | In the menu | What it does |
 |---|---|
 | **Criminal profile**, **Relationship** | Left and Right change the score by 1 point. Hold the key to go fast. |
-| **Jump to level** | Goes to another level, for example from Ruthless to Professional. |
+| **Jump to level** | Goes to another level, for example from Violent to Professional. |
 | **Lock** | Holds the score, so that the game does not change it. Set it to Off to unlock. |
 | **Undo** | Brings back the scores from the moment you loaded your save. |
 | **Profile meter**, **Relationship meter** | On, Off or Dynamic (only when the score changes). |
 | **Position**, **Size**, **Flash on a change** | Make the meters look the way you like. |
+| **Ruler** | The notches on the bars, one for each point: on or off. |
+| **Transparency** | How much of the game you see through the meters, from 0% to 70%. |
+| **Arrows** | The arrows next to a change: white, or green for up and red for down. |
 
 | | Keyboard | Controller |
 |---|---|---|
@@ -195,7 +199,7 @@ Copy the new folder `icons` into `mods\HudMeters`, and start the game again. To 
 <details>
 <summary>Build it yourself</summary>
 
-Run `build.cmd` with the Visual Studio 2022 Build Tools. It builds the plugin, checks it, draws the pictures in `mockups`, and runs the plugin against a small fake game. Then `package.ps1 -Version 1.0.2` makes the zip. How the mod reads and writes the scores: [docs/SCORES.md](docs/SCORES.md).
+Run `build.cmd` with the Visual Studio 2022 Build Tools. It builds the plugin, checks it, draws the pictures in `mockups`, and runs the plugin against a small fake game. Before a release, set `version` in `HudMeters.manifest.ini` to the new version. Then `package.ps1 -Version 1.2.1` makes the zip. It stops if the two versions differ. How the mod reads and writes the scores: [docs/SCORES.md](docs/SCORES.md).
 
 </details>
 
@@ -205,6 +209,6 @@ Run `build.cmd` with the Visual Studio 2022 Build Tools. It builds the plugin, c
 - [karma-control](https://github.com/fartcannon420/karma-control) by fartcannon420 found the limits and the names of the criminal profile levels.
 - [vi-natives](https://github.com/ragetools/vi-natives) has the names of the game functions.
 - **Original menu design:** DeraFPV (Chidera Okonkwo), the creator of [LeonidaFPV](https://github.com/0x-denzel/LeonidaFPV). The menu of version 1.1.3 used that design, with other colors. From 1.2.0, the menu has its own shape. Thank you!
-- The fonts of the menu are [Goldman](https://github.com/magictype/goldman) by the Goldman Project Authors, slanted for this menu, and [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) by the Chakra Petch Project Authors.
+- The fonts of the menu are [Goldman](https://github.com/magictype/goldman) by the Goldman Project Authors, slanted for this menu, and [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) by the Chakra Petch Project Authors. The names of the levels use Black Ops One, Cinzel, Metal Mania, Mr Dafoe, Pacifico, Protest Revolution, Rubik Distressed, Rubik Glitch and Special Elite. Their authors and licenses are in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 GPL-3.0, see [LICENSE](LICENSE). Details: [THIRD_PARTY.md](THIRD_PARTY.md). Changes: [CHANGELOG.md](CHANGELOG.md). For the story mode only. The mod contains no game files, and it is not connected to the makers of the game.
